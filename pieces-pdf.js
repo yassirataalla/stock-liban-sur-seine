@@ -160,17 +160,30 @@ export function buildPiece({ jsPDF, piece, config = {}, logo, filigrane }) {
       doc.setDrawColor(...COL.leaf); doc.setLineWidth(0.25); doc.line(X.des, y + 1.8, X.tot, y + 1.8);
       y += 7.4; return;
     }
+    if (l.inclus) { // élément compris dans le forfait : puce rouge, retrait, « Inclus »
+      const ind = X.des + 4.4;
+      font("helvetica", "bold", 10.5, COL.ink);
+      const dl = doc.splitTextToSize(clean(l.designation || ""), X.pu - 24 - ind);
+      font("times", "italic", 9, COL.grey);
+      const ds = String(l.description || "").split("\n").map(s => s.replace(/^\s*[–—-]\s*/, "").trim()).filter(Boolean).flatMap(s => doc.splitTextToSize(clean(s), X.tot - ind - 8).map((t, k) => (k ? "    " : "—  ") + t));
+      if (y + dl.length * 4.3 + ds.length * 3.6 > 270) { y = entete(nouvellePage()) + 6.9; }
+      doc.setFillColor(...COL.red); doc.circle(X.des + 1.1, y - 1.25, 0.75, "F");
+      font("helvetica", "bold", 10.5, COL.ink); T(dl, ind, y, { lineHeightFactor: 1.2 });
+      font("helvetica", "normal", 9.5, COL.soft); T("Inclus", X.pu, y, { align: "right" });
+      let yy = y + (dl.length - 1) * 4.3;
+      if (ds.length) { font("times", "italic", 9, COL.grey); T(ds, ind + 2.6, yy + 4, { lineHeightFactor: 1.17 }); yy += 4 + (ds.length - 1) * 3.6; }
+      y = yy + 5.4; return;
+    }
     font("helvetica", "bold", 11, COL.ink);
     const dl = doc.splitTextToSize(clean(l.designation || ""), X.wdes);
     font("times", "italic", 9.8, COL.grey);
-    const ds = l.description ? String(l.description).split("\n").flatMap(s => doc.splitTextToSize(clean(s), l.inclus ? X.tot - X.des - 22 : X.wdes)) : [];
+    const ds = l.description ? String(l.description).split("\n").flatMap(s => doc.splitTextToSize(clean(s), X.wdes)) : [];
     const hauteur = dl.length * 4.4 + ds.length * 3.9;
     if (y + hauteur > 270) { y = entete(nouvellePage()) + 6.9; }
     font("helvetica", "bold", 11, COL.ink); T(dl, X.des, y, { lineHeightFactor: 1.25 });
     const ttl = r2((+l.qte || 0) * (+l.pu || 0));
     font("helvetica", "normal", 11, COL.ink);
-    if (l.inclus) { font("times", "italic", 11, COL.green); T("Inclus", X.tot, y, { align: "right" }); }
-    else {
+    {
     T(qteTxt(l.qte) + (String(l.unite || "").trim() ? " " + String(l.unite).trim() : ""), X.qte, y, { align: "right" });
     T(+l.pu ? eur(l.pu) : "Gratuit", X.pu, y, { align: "right" });
     if (multiTva) T(String(+l.tva || 0).replace(".", ",") + " %", X.tva, y, { align: "right" });
