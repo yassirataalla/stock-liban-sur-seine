@@ -260,9 +260,9 @@ function draw() {
       ${isP ? `<p class="sub" style="margin:0 0 8px">Chaque titre de section est une formule. Les lignes en dessous en font partie, avec un total par formule.</p>` : ""}
       <datalist id="dl-unites">${["kg", "g", "pièces", "personnes", "litres", "bouteilles", "plateaux"].map(u => `<option value="${u}">`).join("")}</datalist><datalist id="dl-des">${desigs.map(d => `<option value="${esc(d)}">`).join("")}</datalist>
       <div class="phead" aria-hidden="true"><span>Désignation et détail</span><span>Qté</span><span>Unité</span><span>Prix unit. HT</span><span>TVA</span><span>Total HT</span><span></span></div><div id="p-lines">${p.lignes.map((l, i) => l.section ? `<div class="pline psec"><input data-li="${i}" data-lk="designation" value="${esc(l.designation)}" placeholder="${isP ? "Nom de la formule (ex. Formule 2 – Mezzés chauds et froids)" : "Titre de section (ex. Tartinables)"}" aria-label="Titre de section"><button class="icon out x" data-p="del-line" data-i="${i}" aria-label="Supprimer la section">×</button></div>` : `<div class="pline">
-        <div class="des"><input data-li="${i}" data-lk="designation" list="dl-des" value="${esc(l.designation)}" placeholder="Désignation (ex. Entrée – Taboulé)" aria-label="Désignation"><textarea data-li="${i}" data-lk="description" rows="1" placeholder="Détail en italique (facultatif)" aria-label="Description">${esc(l.description)}</textarea></div>
+        <div class="des"><input data-li="${i}" data-lk="designation" data-sugg="des" autocomplete="off" value="${esc(l.designation)}" placeholder="Désignation (ex. Entrée – Taboulé)" aria-label="Désignation"><textarea data-li="${i}" data-lk="description" rows="1" placeholder="Détail en italique (facultatif)" aria-label="Description">${esc(l.description)}</textarea></div>
         <label class="q"><small>Qté</small><input data-li="${i}" data-lk="qte" type="number" step="any" inputmode="decimal" value="${esc(l.qte)}" aria-label="Quantité"></label>
-        <label class="u"><small>Unité</small><input data-li="${i}" data-lk="unite" list="dl-unites" value="${esc(l.unite || "")}" placeholder="kg, pièces…" aria-label="Unité"></label>
+        <label class="u"><small>Unité</small><input data-li="${i}" data-lk="unite" data-sugg="unite" autocomplete="off" value="${esc(l.unite || "")}" placeholder="kg, pièces…" aria-label="Unité"></label>
         <label class="p"><small>Prix unit. HT (€)</small><input data-li="${i}" data-lk="pu" type="number" step="0.01" inputmode="decimal" value="${esc(l.pu)}" aria-label="Prix unitaire HT"></label>
         <label class="v"><small>TVA</small><select data-li="${i}" data-lk="tva" aria-label="TVA">${TVAS.map(x => `<option value="${x}" ${+l.tva === x ? "selected" : ""}>${String(x).replace(".", ",")} %</option>`).join("")}</select></label>
         <div class="lt" data-lt="${i}">${+l.pu ? eur((+l.qte || 0) * (+l.pu || 0)) : "Gratuit"}</div>
@@ -441,6 +441,51 @@ function importer() {
   inp.click();
 }
 
+/* ---------- ajout de ligne dans la section (formule) en cours ---------- */
+let derniereLigne = -1;
+document.addEventListener("focusin", e => { const i = e.target.dataset && e.target.dataset.li; if (i != null) derniereLigne = +i; });
+function insererLigne(nl) {
+  const L = E.lignes;
+  let i = derniereLigne >= 0 && derniereLigne < L.length ? derniereLigne : L.length - 1;
+  // fin du groupe contenant i
+  let fin = i + 1; while (fin < L.length && !L[fin].section) fin++;
+  let debut = i; while (debut > 0 && !L[debut].section) debut--;
+  const vide = L.slice(debut, fin).findIndex(x => !x.section && !String(x.designation || "").trim() && !+x.pu);
+  if (vide >= 0) L.splice(debut + vide, 1, nl); else L.splice(fin, 0, nl);
+}
+
+/* ---------- suggestions sous les champs Désignation et Unité ---------- */
+const UNITES = ["personne", "personnes", "pièces", "portions", "plateaux", "kg", "g", "litres", "bouteilles", "pers."];
+const nz = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function suggBox() { let el = document.getElementById("sugg"); if (!el) { el = document.createElement("div"); el.id = "sugg"; el.style.cssText = "position:fixed;z-index:60;background:var(--card,#fffdf6);border:1px solid var(--line,#ddd);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.18);max-height:46vh;overflow:auto;display:none"; document.body.appendChild(el); } return el; }
+function montrerSugg(inp) {
+  const box = suggBox(), k = inp.dataset.sugg, q = nz(inp.value).trim();
+  let opts = [];
+  if (k === "unite") opts = UNITES.filter(u => !q || nz(u).startsWith(q)).map(u => ({ t: u, v: u }));
+  else if (q) {
+    const vus = new Set();
+    carte().forEach(m => { if (nz(m.designation).includes(q) && !vus.has(m.designation)) { vus.add(m.designation); opts.push({ t: m.designation, s: (+m.pu ? eur(m.pu) : "") + " · " + (m.categorie || ""), m }); } });
+    all().concat(P.propositions).flatMap(x => x.lignes || []).forEach(l => { if (!l.section && l.designation && nz(l.designation).includes(q) && !vus.has(l.designation)) { vus.add(l.designation); opts.push({ t: l.designation, s: (+l.pu ? eur(l.pu) : "") + " · déjà utilisé", m: l }); } });
+    opts.sort((a, b) => ((nz(a.t).startsWith(q) ? 0 : 1) - (nz(b.t).startsWith(q) ? 0 : 1)) || (a.m && a.m.categorie ? 0 : 1) - (b.m && b.m.categorie ? 0 : 1) || a.t.length - b.t.length); opts = opts.slice(0, 8);
+  }
+  if (!opts.length) { box.style.display = "none"; return; }
+  const r = inp.getBoundingClientRect(), bas = window.innerHeight - r.bottom;
+  box.style.left = r.left + "px"; box.style.width = Math.max(r.width, 220) + "px";
+  if (bas < 200 && r.top > bas) { box.style.top = ""; box.style.bottom = (window.innerHeight - r.top + 4) + "px"; } else { box.style.bottom = ""; box.style.top = (r.bottom + 4) + "px"; }
+  box.innerHTML = opts.map((o, j) => `<button type="button" data-sg="${j}" style="display:block;width:100%;text-align:left;padding:11px 14px;border:0;border-bottom:1px solid var(--line,#eee);background:none;font:inherit;cursor:pointer"><b style="font-weight:600">${esc(o.t)}</b>${o.s ? `<br><small style="color:var(--muted,#777)">${esc(o.s)}</small>` : ""}</button>`).join("");
+  box.style.display = "block";
+  box.querySelectorAll("[data-sg]").forEach(b => b.addEventListener("pointerdown", ev => { ev.preventDefault();
+    const o = opts[+b.dataset.sg], l = E && E.lignes[+inp.dataset.li]; if (!l) return;
+    if (k === "unite") l.unite = o.v;
+    else { l.designation = o.t; if (o.m) { if (!l.description) l.description = o.m.description || ""; if (!+l.pu) l.pu = +o.m.pu || 0; l.tva = +o.m.tva || l.tva || 10; if (o.m.unite && !l.unite) l.unite = o.m.unite; } }
+    inp.value = k === "unite" ? o.v : o.t; box.style.display = "none"; inp.blur(); draw(); }));
+}
+document.addEventListener("focusin", e => { if (e.target.dataset && e.target.dataset.sugg) montrerSugg(e.target); });
+document.addEventListener("input", e => { if (e.target.dataset && e.target.dataset.sugg) montrerSugg(e.target); });
+document.addEventListener("focusout", e => { if (e.target.dataset && e.target.dataset.sugg) setTimeout(() => { if (!document.activeElement || !document.activeElement.dataset || !document.activeElement.dataset.sugg) suggBox().style.display = "none"; }, 150); });
+const recaler = () => { const b = document.getElementById("sugg"), ae = document.activeElement; if (!b || b.style.display === "none") return; if (ae && ae.dataset && ae.dataset.sugg) montrerSugg(ae); else b.style.display = "none"; };
+document.addEventListener("scroll", recaler, true); window.addEventListener("resize", recaler);
+
 /* ---------- actions ---------- */
 const find = (id, t) => (liste(t) || P.devis).find(x => x.id === id);
 function versDevis(prop) {
@@ -476,7 +521,7 @@ document.addEventListener("click", async e => {
   if (a === "ventes") return ventes();
   if (a === "relance-row") { const p = find(b.dataset.id, "facture"); if (p) envoyer(p, true, b); return; }
   if (a === "pick-cat") { P.pick.cat = b.dataset.c; drawPick(); return; }
-  if (a === "pick-add") { const m = carte().find(x => x.id === b.dataset.id); if (m && E) { const l = E.lignes.find(l => l.designation === m.designation && +l.pu === +m.pu); if (l) l.qte = (+l.qte || 0) + 1; else { const vide = E.lignes.length === 1 && !E.lignes[0].designation && !+E.lignes[0].pu; if (vide) E.lignes.pop(); E.lignes.push({ designation: m.designation, description: m.description || "", qte: 1, pu: +m.pu || 0, tva: +m.tva || 10 }); } drawPick(); } return; }
+  if (a === "pick-add") { const m = carte().find(x => x.id === b.dataset.id); if (m && E) { const l = E.lignes.find(l => l.designation === m.designation && +l.pu === +m.pu); if (l) l.qte = (+l.qte || 0) + 1; else insererLigne({ designation: m.designation, description: m.description || "", qte: 1, pu: +m.pu || 0, tva: +m.tva || 10 }); drawPick(); } return; }
   if (a === "pick-minus") { if (E) { const i = E.lignes.findIndex(l => l.designation === b.dataset.d); if (i >= 0) { E.lignes[i].qte = (+E.lignes[i].qte || 0) - 1; if (E.lignes[i].qte <= 0) E.lignes.splice(i, 1); } drawPick(); } return; }
   if (a === "pick-done") { pickEl().hidden = true; draw(); return; }
   if (a === "carte-cat") { P.carteCat = b.dataset.c; rerender(); return; }
@@ -487,7 +532,8 @@ document.addEventListener("click", async e => {
   if (a === "close") return close();
   if (a === "pick") { P.pick = { cat: "", q: "" }; pickEl().hidden = false; drawPick(); setTimeout(() => document.getElementById("pk-q")?.focus(), 50); return; }
   if (a === "add-sec") { E.lignes.push({ section: true, designation: "", description: "", qte: 0, pu: 0, tva: 10 }); draw(); const ins = document.querySelectorAll(".psec input"); ins[ins.length - 1]?.focus(); return; }
-  if (a === "add-line") { E.lignes.push({ designation: "", description: "", qte: 1, pu: 0, tva: 10 }); draw(); const ins = document.querySelectorAll('[data-lk="designation"]'); ins[ins.length - 1]?.focus(); return; }
+  if (a === "add-line") { const L = E.lignes; let i = derniereLigne >= 0 && derniereLigne < L.length ? derniereLigne : L.length - 1; let fin = i + 1; while (fin < L.length && !L[fin].section) fin++; if (!L.length) fin = 0;
+    L.splice(fin, 0, { designation: "", description: "", qte: 1, pu: 0, tva: 10 }); draw(); const el = document.querySelector(`[data-li="${fin}"][data-lk="designation"]`); if (el) { el.focus(); el.scrollIntoView({ block: "center" }); } return; }
   if (a === "del-line") { E.lignes.splice(+b.dataset.i, 1); draw(); return; }
   if (a === "e-save") return enregistrer();
   if (a === "to-devis") { if (await enregistrer(true)) versDevis(E); return; }
