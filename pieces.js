@@ -265,7 +265,7 @@ function draw() {
         <label class="u"><small>Unité</small><input data-li="${i}" data-lk="unite" data-sugg="unite" autocomplete="off" value="${esc(l.unite || "")}" placeholder="kg, pièces…" aria-label="Unité"></label>
         <label class="p"><small>Prix unit. HT (€)</small><input data-li="${i}" data-lk="pu" type="number" step="0.01" inputmode="decimal" value="${esc(l.pu)}" aria-label="Prix unitaire HT"></label>
         <label class="v"><small>TVA</small><select data-li="${i}" data-lk="tva" aria-label="TVA">${TVAS.map(x => `<option value="${x}" ${+l.tva === x ? "selected" : ""}>${String(x).replace(".", ",")} %</option>`).join("")}</select></label>
-        <div class="lt" data-lt="${i}">${+l.pu ? eur((+l.qte || 0) * (+l.pu || 0)) : "Gratuit"}</div>
+        <div class="lt" data-lt="${i}"><label style="display:flex;gap:6px;align-items:center;font-weight:400;font-size:13px"><input type="checkbox" data-li="${i}" data-lk="inclus" ${l.inclus ? "checked" : ""} style="width:auto;min-height:0">Inclus</label>${l.inclus ? "" : (+l.pu ? eur((+l.qte || 0) * (+l.pu || 0)) : "Gratuit")}</div>
         <button class="icon out x" data-p="del-line" data-i="${i}" aria-label="Supprimer la ligne">×</button></div>`).join("")}</div>
       <div class="ptot" id="p-tot">${isP ? propHtml(p) : totHtml(t)}</div></section>
     <section class="panel pad"><h3>Conditions</h3>${area("conditions", "", p.conditions, 4)}<p class="sub" style="margin:6px 0 0">Laissez une ligne vide entre deux paragraphes.</p></section>
@@ -290,7 +290,7 @@ function totHtml(t) {
 }
 function setPath(o, path, v) { const k = path.split("."); let x = o; k.slice(0, -1).forEach(s => { x[s] = x[s] || {}; x = x[s]; }); x[k[k.length - 1]] = v; }
 function refreshTotals() {
-  E.lignes.forEach((l, i) => { const el = document.querySelector(`[data-lt="${i}"]`); if (el) el.textContent = +l.pu ? eur((+l.qte || 0) * (+l.pu || 0)) : "Gratuit"; });
+  E.lignes.forEach((l, i) => { const el = document.querySelector(`[data-lt="${i}"]`); if (el) { const t = el.querySelector("label"); el.textContent = l.inclus ? "" : (+l.pu ? eur((+l.qte || 0) * (+l.pu || 0)) : "Gratuit"); if (t) el.prepend(t); } });
   const t = document.getElementById("p-tot"); if (t) t.innerHTML = E.type === "proposition" ? propHtml(E) : totHtml(totaux(E));
 }
 function onInput(e) {
@@ -309,6 +309,7 @@ function onInput(e) {
   }
   if (el.dataset.lk) {
     const l = E.lignes[+el.dataset.li]; const k = el.dataset.lk;
+    if (k === "inclus") { l.inclus = el.checked; if (l.inclus) { l.pu = 0; } if (e.type === "change") draw(); return; }
     l[k] = ["qte", "pu", "tva"].includes(k) ? (el.value === "" ? 0 : +el.value) : el.value;
     if (k === "designation" && e.type === "change" && !l.section) {
       const src = all().flatMap(x => x.lignes || []).find(x => x.designation === el.value);

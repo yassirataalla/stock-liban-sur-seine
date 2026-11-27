@@ -15,7 +15,7 @@ export const MENTIONS = "En cas de retard de paiement : pénalités au taux de 3
 export const DEFAULT_CONFIG = {
   nom: "Liban sur Seine", sousTitre: "Restaurant libanais", adresse: "14T Prom. des Tilleuls", cpVille: "78270 Bennecourt",
   tel: "06 80 73 68 06", site: "libansurseine.com", titulaire: "F & B", banque: "Société Générale – Bonnières-sur-Seine",
-  iban: "", bic: "", // saisis dans Paramètres (non publiés dans le code) raisonSociale: "SAS F & B", siret: "934 270 471 00014", tvaIntra: "FR14 934 270 471",
+  iban: "", bic: "", /* saisis dans Paramètres, non publiés dans le code */ raisonSociale: "SAS F & B", siret: "934 270 471 00014", tvaIntra: "FR14 934 270 471",
 };
 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
@@ -163,16 +163,19 @@ export function buildPiece({ jsPDF, piece, config = {}, logo, filigrane }) {
     font("helvetica", "bold", 11, COL.ink);
     const dl = doc.splitTextToSize(clean(l.designation || ""), X.wdes);
     font("times", "italic", 9.8, COL.grey);
-    const ds = l.description ? doc.splitTextToSize(clean(l.description), X.wdes) : [];
+    const ds = l.description ? String(l.description).split("\n").flatMap(s => doc.splitTextToSize(clean(s), l.inclus ? X.tot - X.des - 22 : X.wdes)) : [];
     const hauteur = dl.length * 4.4 + ds.length * 3.9;
     if (y + hauteur > 270) { y = entete(nouvellePage()) + 6.9; }
     font("helvetica", "bold", 11, COL.ink); T(dl, X.des, y, { lineHeightFactor: 1.25 });
     const ttl = r2((+l.qte || 0) * (+l.pu || 0));
     font("helvetica", "normal", 11, COL.ink);
+    if (l.inclus) { font("times", "italic", 11, COL.green); T("Inclus", X.tot, y, { align: "right" }); }
+    else {
     T(qteTxt(l.qte) + (String(l.unite || "").trim() ? " " + String(l.unite).trim() : ""), X.qte, y, { align: "right" });
     T(+l.pu ? eur(l.pu) : "Gratuit", X.pu, y, { align: "right" });
     if (multiTva) T(String(+l.tva || 0).replace(".", ",") + " %", X.tva, y, { align: "right" });
     font("helvetica", "bold", 11, COL.ink); T(eur(ttl), X.tot, y, { align: "right" });
+    }
     let yy = y + (dl.length - 1) * 4.4;
     if (ds.length) { font("times", "italic", 9.8, COL.grey); T(ds, X.des, yy + 4.8, { lineHeightFactor: 1.2 }); yy += 4.8 + (ds.length - 1) * 3.8; }
     y = yy + (ds.length ? 6.1 : 6.4);
