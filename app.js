@@ -270,9 +270,27 @@ function vFournisseurs(){
   const L=[...S.fournisseurs].filter(f=>!q||nrm([f.nom,f.raisonSociale,f.compte,f.nature,f.telephone,f.email].join(" ")).includes(q)).sort(byName);
   return `<div class="row"><div><div class="eyebrow">${S.fournisseurs.length} fournisseurs</div><h1>Fournisseurs</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`<button class="btn" data-act="import-sup">Importer un fichier</button><button class="btn" data-act="new-sup">+ Fournisseur</button>`}</div>
   <input id="f-qf" type="search" placeholder="Rechercher un fournisseur (nom, compte, type d'achat…)" value="${esc(S.qf||"")}" aria-label="Rechercher un fournisseur">
-  <section class="panel">${L.length?L.map(f=>{ const n=S.produits.filter(p=>p.fournisseur===f.nom).length;
+  ${chipsFourn()}
+  ${S.fp ? produitsFourn(S.fp) : `<section class="panel">${L.length?L.map(f=>{ const n=S.produits.filter(p=>p.fournisseur===f.nom).length;
     const info=[f.nature,f.telephone,f.email,f.jours?"livre : "+f.jours:"",f.compte?"compte "+f.compte:""].filter(Boolean).map(esc).join(" · ");
-    return `<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-sup" data-id="${esc(f.id)}" style="min-width:0"><div class="name">${esc(f.nom)}</div><div class="sub">${info||"Ajouter téléphone, e-mail et jours de livraison"}</div></button><span class="tag">${n} produit${n>1?"s":""}</span></div>`;}).join(""):`<div class="empty">${S.fournisseurs.length?"Aucun fournisseur ne correspond à cette recherche.":"Ajoutez vos fournisseurs (primeur, boucherie halal, épicerie orientale…) ou importez votre liste."}</div>`}</section>`;
+    return `<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-sup" data-id="${esc(f.id)}" style="min-width:0"><div class="name">${esc(f.nom)}</div><div class="sub">${info||"Ajouter téléphone, e-mail et jours de livraison"}</div></button><span class="tag">${n} produit${n>1?"s":""}</span></div>`;}).join(""):`<div class="empty">${S.fournisseurs.length?"Aucun fournisseur ne correspond à cette recherche.":"Ajoutez vos fournisseurs (primeur, boucherie halal, épicerie orientale…) ou importez votre liste."}</div>`}</section>`}`;
+}
+function chipsFourn(){
+  const c={}; S.produits.forEach(p=>{ if(p.fournisseur) c[p.fournisseur]=(c[p.fournisseur]||0)+1; });
+  const noms=Object.keys(c).sort((x,y)=>x.localeCompare(y,"fr"));
+  if (S.fp && !c[S.fp]) S.fp="";
+  if (!noms.length) return "";
+  return `<div class="gtabs" role="tablist" aria-label="Produits par fournisseur" style="margin:12px 0">
+    <button class="chip gtab" data-fp="" aria-pressed="${!S.fp}">Tous</button>${noms.map(f=>`<button class="chip gtab" data-fp="${esc(f)}" aria-pressed="${S.fp===f}">${esc(f)} <span class="n">${c[f]}</span></button>`).join("")}</div>`;
+}
+function produitsFourn(nom){
+  const f=S.fournisseurs.find(x=>x.nom===nom);
+  const L=S.produits.filter(p=>p.fournisseur===nom).sort(byName);
+  const par={}; L.forEach(p=>(par[groupe(p)] ||= []).push(p));
+  const ordre=[...GROUPES.filter(g=>par[g]), ...Object.keys(par).filter(g=>!GROUPES.includes(g)).sort()];
+  const info=f?[f.nature,f.telephone,f.email,f.jours?"livre : "+f.jours:""].filter(Boolean).map(esc).join(" · "):"";
+  return `<div class="row" style="margin-top:6px"><div><h2 style="margin:0">${esc(nom)} <span class="muted n">${L.length}</span></h2>${info?`<div class="sub">${info}</div>`:""}</div><span class="sp"></span>${f&&!S.readOnly&&S.db?`<button class="btn" data-act="edit-sup" data-id="${esc(f.id)}">Modifier</button>`:""}</div>
+  ${ordre.map(g=>`<div class="gsec"><div class="eyebrow">${esc(g)} · ${par[g].length}</div>${listeProduits(par[g],"cat")}</div>`).join("")}`;
 }
 
 /* ---------- Fenêtres ---------- */
@@ -867,6 +885,7 @@ async function exportCsv(){
 document.addEventListener("click",e=>{
   if(e.target.closest(".btn.primary,.icon,.fab,.tabbar button,.tile,.action")) buzz();
   const gb = e.target.closest("[data-grp]"); if (gb && app.contains(gb)) { S.grp = gb.dataset.grp; S.four = ""; try{localStorage.setItem("lss-grp",S.grp);}catch(x){} render(); gb.scrollIntoView?.({block:"nearest",inline:"center"}); if (gb.classList.contains("btn")) window.scrollTo(0,0); return; }
+  const fpb = e.target.closest("[data-fp]"); if (fpb && app.contains(fpb)) { S.fp = fpb.dataset.fp; render(); return; }
   const fb = e.target.closest("[data-four]"); if (fb && app.contains(fb)) { S.four = fb.dataset.four; render(); return; }
   const t=e.target.closest("[data-v],[data-go],[data-act]"); if(!t || (layer.contains(t) && !t.dataset.v)) return;
   if(layer.contains(t)) close();
