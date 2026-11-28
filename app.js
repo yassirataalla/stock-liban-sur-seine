@@ -121,16 +121,45 @@ function rowProduit(p, mode){
 }
 
 /* ---------- Classement du stock par page (affichage seulement, les données ne changent pas) ---------- */
-const GROUPES = ["Fruits & légumes","Crèmerie","Viandes","Épicerie","Boissons sans alcool","Alcool"];
+const GROUPES = ["Fruits","Légumes","Herbes fraîches","Viande","Volaille","Crèmerie & œufs","Épices","Épicerie","Pain & pâtisserie","Boissons sans alcool","Alcool","Entretien & emballages"];
 const ALCOOL_RE = /\b(vins?|arak|arack|champagne|prosecco|cremant|bieres?|whisky|vodka|gin|rhum|cognac|calvados|baileys|liqueur|martini|kir|cidre|pastis|get ?27|get ?31|ksara|kefraya|ixsir)\b/;
 const nrm = s => String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+// Type de produit (onglets du stock) : d'après la catégorie, affinée par le nom.
+const RE_HERBE = /\b(persil|menthe|coriandre|thym|basilic|romarin|aneth|estragon|cebette|cresson|ciboulette|sauge|laurier|verveine|fleur|fleurs|pensee|sakura|shakura|shiso|atsina|vene)\b/;
+const RE_LEGUME = /\b(pomme de terre|pommes de terre|pdt|tomate|tomates|tom|oignon|oignons|echalote|echalotte|ail|aubergine|auberg|poivron|poivrons|pv|concombre|carotte|carottes|betterave|chioggia|shioga|chou|champignon|champignons|gingembre|epinard|epinards|courgette|navet|radis|asperge|asperges|haricot|haricots|fenouil|celeri|poireau|salade|roquette|mache|batavia|iceberg|laitue|feuille de chene|sucrine|piment|patate|mais|petits pois|feve|feves)\b/;
+const RE_FRUIT = /\b(citron|citrons|orange|oranges|clementine|clementines|mandarine|pomme|pommes|poire|poires|ananas|grenade|grenades|mangue|mangues|kiwi|melon|pasteque|fraise|fraises|framboise|framboises|myrtille|myrtilles|mure|mures|groseille|groseilles|datte|dattes|abricot|abricots|avocat|avocats|avo|raisin|raisins|banane|bananes|figue|figues|lime|pamplemousse|peche|peches|nectarine|cerise|cerises|prune|prunes|coco|litchi|fruit|fruits)\b/;
+const RE_VOLAILLE = /\b(poulet|poulets|volaille|dinde|aile|ailes|cuisse|cuisses|pilon|pilons|plt|taouk|chapon|canard|caille)\b/;
+const RE_TRANSFO = /\b(huile|olive|olives|feuille|feuilles|sirop|puree|confit|confite|sec|seche|sechee|seches|concentre|jus de|eau de|arome|melasse|ketchup|sauce|pate|roch|conserve|boite|bte|moulu|moulue|poudre|nectar|surgele|glace|sorbet|cg|coulis|confiture)\b/;
 function groupe(p){
-  const c = nrm(p.categorie);
+  const c = nrm(p.categorie), n = " " + nrm(p.nom).replace(/[^a-z0-9 ]+/g, " ") + " ";
+  // corrections d'après le nom, quelle que soit la catégorie saisie
+  if (/\b(cidre|heineken|biere)\b/.test(n) && !/levure/.test(n)) return "Alcool";
+  if (/\b(orange a jus|or a jus)\b/.test(n)) return "Fruits";
+  if (/\bepices?\b/.test(n)) return "Épices";
+  if (c==="entretien" && /\b(boulgour|acide citrique|amidon|baking powder|farine|riz|sucre|cristal sac)\b/.test(n)) return "Épicerie";
+  if ((c==="viandes" || c==="epicerie") && !RE_TRANSFO.test(n)) {
+    if (/pomme(s)? de terre/.test(n) || (RE_LEGUME.test(n) && !/\b(boeuf|agneau|veau|poulet)\b/.test(n.replace(/coeur de boeuf/, "")))) { if (c==="viandes" || /tomate|oignon|ail|poivron/.test(n)) return "Légumes"; }
+    if (c==="epicerie" && RE_HERBE.test(n)) return "Herbes fraîches";
+    if (c==="epicerie" && RE_FRUIT.test(n) && !/\b(noix|amande|amandes|pistache|pistaches|cajou|pignon|pignons|datte seche|kernels)\b/.test(n)) return "Fruits";
+  }
   if (["vins francais","vins libanais","champagnes et petillants","spiritueux","alcool","alcools"].includes(c)) return "Alcool";
   if (c==="boissons") return ALCOOL_RE.test(nrm(p.nom)) ? "Alcool" : "Boissons sans alcool";
   if (c==="boissons sans alcool" || c==="softs") return "Boissons sans alcool";
-  if (c==="legumes & herbes" || c.startsWith("fruits") || c.startsWith("legumes")) return "Fruits & légumes";
-  return p.categorie || "Autres";
+  if (c==="entretien" || c==="emballages") return "Entretien & emballages";
+  if (c==="epices") return "Épices";
+  if (c==="viandes" || c==="viande" || c==="boucherie") return RE_VOLAILLE.test(n) ? "Volaille" : "Viande";
+  if (c==="cremerie" || c==="produits laitiers") return "Crèmerie & œufs";
+  if (c==="boulangerie" || c==="patisserie") return "Pain & pâtisserie";
+  if (c==="legumes & herbes" || c.startsWith("fruits") || c.startsWith("legumes")) {
+    if (/pomme(s)? de terre|\bpdt\b/.test(n)) return "Légumes";
+    if (RE_HERBE.test(n) && !/moulu|moulue|seche|sechee|graine/.test(n)) return "Herbes fraîches";
+    if (RE_FRUIT.test(n) && !RE_LEGUME.test(n.replace(/\bpomme(s)?\b/, ""))) return "Fruits";
+    if (RE_LEGUME.test(n)) return "Légumes";
+    if (RE_FRUIT.test(n)) return "Fruits";
+    return c.startsWith("fruits") ? "Fruits" : "Légumes";
+  }
+  if (c==="epicerie") return "Épicerie";
+  return p.categorie || "Épicerie";
 }
 const cap = s => s ? s.charAt(0).toUpperCase()+s.slice(1) : "";
 // Nom de base, couleur et format d'un produit (lus dans les champs, ou retrouvés dans le nom)
@@ -181,12 +210,12 @@ function vStock(){
     corps = pages.filter(x=>par[x]).map(x => `<div class="gsec"><div class="row"><h2>${esc(x)} <span class="muted n">${par[x].length}</span></h2><span class="sp"></span><button class="btn" data-grp="${esc(x)}">Ouvrir la page</button></div>${listeProduits(par[x], x==="Alcool"?"alcool":"cat")}</div>`).join("");
   } else corps = listeProduits(L, "cat");
   return `<div class="row"><div><div class="eyebrow">Stock</div><h1>${esc(g || "Tout le stock")}</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`${exemplesInutiles().length?`<button class="btn" data-act="nettoyer">Nettoyer (${exemplesInutiles().length})</button>`:""}<button class="btn" data-act="import-csv">Importer un fichier</button><button class="btn" data-act="new-prod">+ Produit</button>`}</div>
-  <div class="gtabs" role="tablist" aria-label="Catégories">${tab("", "Tout", tous)}${pages.map(x=>tab(x, x, nb(x))).join("")}</div>
-  <div class="filters" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
-    <input class="search" id="f-q" type="search" placeholder="Rechercher un produit ou un fournisseur" value="${esc(S.q)}" aria-label="Rechercher">
+  <div class="gtabs" role="tablist" aria-label="Catégories">${tab("", "Tout", tous)}${pages.filter(x=>x===g||nb(x).length).map(x=>tab(x, x, nb(x))).join("")}</div>
+  <div class="filters" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+    <input class="search" id="f-q" style="grid-column:1/-1" type="search" placeholder="Rechercher un produit ou un fournisseur" value="${esc(S.q)}" aria-label="Rechercher">
     <select id="f-st" aria-label="Statut"><option value="">Tous statuts</option>${Object.entries(ST_LABEL).map(([k,v])=>`<option value="${k}" ${k===S.st?"selected":""}>${v}</option>`).join("")}</select>
+    ${fourns.length>1?`<select id="f-four" aria-label="Fournisseur"><option value="">Tous les fournisseurs</option>${fourns.map(f=>`<option value="${esc(f)}" ${S.four===f?"selected":""}>${esc(f)} (${dansPage.filter(p=>p.fournisseur===f).length})</option>`).join("")}</select>`:""}
   </div>
-  ${fourns.length>1?`<div class="chips fourn" aria-label="Fournisseurs"><button class="chip" data-four="" aria-pressed="${!S.four}">Tous</button>${fourns.map(f=>`<button class="chip" data-four="${esc(f)}" aria-pressed="${S.four===f}">${esc(f)} <span class="n">${dansPage.filter(p=>p.fournisseur===f).length}</span></button>`).join("")}</div>`:""}
   ${corps}`;
 }
 
