@@ -232,14 +232,17 @@ function doublons(){
 function entreeFourn(p){ return { nom: p.fournisseur || "", produit: p.nom, prix: +p.prix || 0, unite: p.unite || "", prixLe: p.prixLe || "", id: p.id }; }
 function regrouper(){
   const G = doublons(); if (!G.length) { toast("Aucun doublon trouvé."); return; }
-  const memeU = (a,b) => nrm(a.unite)===nrm(b.unite);
-  const ligne = (g, gi, p, principal) => { const bloque = !principal && +p.stock>0 && !memeU(p,g.garde);
-    return `<label class="line" style="cursor:pointer;align-items:flex-start;padding-left:${principal?0:18}px"><span style="min-width:0">${principal?`<b>Principal</b> · `:`<input type="checkbox" name="m" value="${gi}:${esc(p.id)}" ${bloque?"":"checked"} style="width:auto;min-height:0;margin-right:8px">`}${esc(p.nom)}<br><span class="sub">${esc(p.fournisseur||"sans fournisseur")}${+p.prix?" · "+eur.format(+p.prix)+" /"+esc(p.unite):""}${bloque?` · <span class="t-sortie">stock en ${esc(p.unite)}, à vérifier</span>`:""}</span></span><span class="qty">${nf.format(+p.stock||0)} <small>${esc(p.unite)}</small></span></label>`; };
+  const ligne = (g, gi, p, principal) => `<label class="line" style="cursor:pointer;align-items:flex-start;padding-left:${principal?0:18}px"><span style="min-width:0">${principal?`<b>Principal</b> · `:`<input type="checkbox" name="m" value="${gi}:${esc(p.id)}" checked style="width:auto;min-height:0;margin-right:8px">`}${esc(p.nom)}<br><span class="sub">${esc(p.fournisseur||"sans fournisseur")}${+p.prix?" · "+eur.format(+p.prix)+" /"+esc(p.unite):""}</span></span><span class="qty">${nf.format(+p.stock||0)} <small>${esc(p.unite)}</small></span></label>`;
+  const tous = g => [g.garde, ...g.autres];
+  const stockDe = (g, u) => Math.round(tous(g).filter(p=>nrm(p.unite)===nrm(u)).reduce((s,p)=>s+(+p.stock||0),0)*1000)/1000;
+  const autresU = (g, u) => { const r={}; tous(g).filter(p=>nrm(p.unite)!==nrm(u)&&+p.stock>0).forEach(p=>r[p.unite]=(r[p.unite]||0)+(+p.stock)); return Object.entries(r).map(([k,v])=>nf.format(v)+" "+k).join(" + "); };
   const form = modal(`<div><div class="eyebrow">Doublons</div><h2>${G.length} produits achetés chez plusieurs fournisseurs</h2></div>
     <p class="sub" style="margin:0">Chaque produit garde un seul nom ; ses fournisseurs, leurs noms sur facture et leurs prix sont listés dessous. Les stocks de même unité sont additionnés. Rien n'est supprimé : les doublons sont rattachés au produit principal et peuvent être séparés depuis sa fiche.</p>
     <div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 14px">
       ${G.map((g,gi)=>`<div style="border-bottom:1px solid var(--line);padding:8px 0"><label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" name="g" value="${gi}" checked style="width:auto;min-height:0"><input name="n${gi}" value="${esc(g.nom)}" aria-label="Nom du produit" style="flex:1;min-width:0;font-weight:600"></label>
-        ${ligne(g,gi,g.garde,true)}${g.autres.map(p=>ligne(g,gi,p,false)).join("")}</div>`).join("")}
+        ${ligne(g,gi,g.garde,true)}${g.autres.map(p=>ligne(g,gi,p,false)).join("")}
+        <div class="row" style="gap:8px;margin-top:6px"><span class="sub" style="font-weight:600">Stock du produit regroupé</span><span class="sp"></span><input name="s${gi}" type="number" step="any" min="0" value="${stockDe(g,g.garde.unite)}" aria-label="Stock" style="width:90px"><select name="u${gi}" data-gi="${gi}" aria-label="Unité" style="width:auto">${[...new Set([g.garde.unite,...UNITS])].map(u=>`<option ${u===g.garde.unite?"selected":""}>${esc(u)}</option>`).join("")}</select></div>
+        <div class="sub" id="rg-a${gi}" style="text-align:right">${autresU(g,g.garde.unite)?"Aussi en stock : "+esc(autresU(g,g.garde.unite))+" (à convertir si besoin)":""}</div></div>`).join("")}
     </div>
     <div class="row"><span class="sub" id="rg-n"></span><span class="sp"></span><button type="button" class="btn" data-close>Annuler</button><button type="submit" class="btn primary">Regrouper</button></div>`,
   async fd => {
@@ -249,22 +252,26 @@ function regrouper(){
       for (const [gi, g] of G.entries()) { if (!gs.has(gi)) continue;
         const autres = g.autres.filter(p => ms.has(gi+":"+p.id)); if (!autres.length) continue;
         const k = g.garde, F = [...(k.fournisseurs||[]).length ? k.fournisseurs : [entreeFourn(k)]];
-        let stock = +k.stock||0, seuil = +k.seuil||0;
+        const unite = String(fd.get("u"+gi)||k.unite), stock = Math.max(0, +fd.get("s"+gi)||0);
+        let seuil = nrm(k.unite)===nrm(unite) ? +k.seuil||0 : 0;
         for (const p of autres) { F.push(...((p.fournisseurs||[]).length ? p.fournisseurs : [entreeFourn(p)]));
-          if (memeU(p,k)) { stock += +p.stock||0; seuil = Math.max(seuil, +p.seuil||0); } }
+          if (nrm(p.unite)===nrm(unite)) seuil = Math.max(seuil, +p.seuil||0); }
         const nom = String(fd.get("n"+gi)||"").trim() || g.nom;
-        const plusRecent = [...F].filter(f=>f.prix&&nrm(f.unite)===nrm(k.unite)).sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||""))[0];
-        const up = { nom, fournisseurs: F, stock: Math.round(stock*1000)/1000, seuil, fusionnes: [...new Set([...(k.fusionnes||[]), ...autres.map(p=>p.id)])], majLe: now };
+        const plusRecent = [...F].filter(f=>f.prix&&nrm(f.unite)===nrm(unite)).sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||""))[0];
+        const up = { nom, unite, fournisseurs: F, stock: Math.round(stock*1000)/1000, seuil, fusionnes: [...new Set([...(k.fusionnes||[]), ...autres.map(p=>p.id)])], majLe: now };
         if (nom !== k.nom) up.nomAvant = k.nom;
+        if (unite !== k.unite) { up.uniteAvant = k.unite; if (!plusRecent) up.prix = 0; }
+        if (stock !== (+k.stock||0)) await S.db.collection("mouvements").add({produitId:k.id,produitNom:nom,unite,type:"ajustement",quantite:Math.round((stock-(+k.stock||0))*1000)/1000,date:now.slice(0,19),note:"Regroupement des doublons",creeLe:now});
         if (!k.fournisseur) up.fournisseur = F.find(f=>f.nom)?.nom || "";
         if (plusRecent && (plusRecent.prixLe||"") > (k.prixLe||"")) Object.assign(up, { prix: plusRecent.prix, prixLe: plusRecent.prixLe, prixSource: plusRecent.nom });
         await S.db.doc("produits/"+k.id).update(up);
-        for (const p of autres) await S.db.doc("produits/"+p.id).update({ fusionneDans: k.id, fusionneLe: now, stockTransfere: memeU(p,k) && +p.stock>0 });
+        for (const p of autres) await S.db.doc("produits/"+p.id).update({ fusionneDans: k.id, fusionneLe: now, stockTransfere: +p.stock>0 });
         n++; r += autres.length; }
       toast(`${n} produit${n>1?"s":""} regroupé${n>1?"s":""} (${r} doublon${r>1?"s":""} rattaché${r>1?"s":""})`);
     } catch(e) { fail(e); return false; }
   });
   const compte = () => { $("#rg-n",form).textContent = `${form.querySelectorAll('input[name=g]:checked').length} produits`; };
+  form.querySelectorAll("select[data-gi]").forEach(s=>s.addEventListener("change",()=>{ const gi=+s.dataset.gi, g=G[gi]; form["s"+gi].value=stockDe(g,s.value); const t=autresU(g,s.value); $("#rg-a"+gi,form).textContent = t ? "Aussi en stock : "+t+" (à convertir si besoin)" : ""; }));
   form.addEventListener("change", compte); compte();
 }
 async function separer(p){
