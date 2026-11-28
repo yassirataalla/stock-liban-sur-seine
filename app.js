@@ -111,7 +111,7 @@ function rowProduit(p, mode){
   const dj = joursDlc(p);
   const dlcTag = dj==null ? "" : `<span class="fmt ${dj<=0?"dlc-out":dj<=3?"dlc-low":""}">DLC ${fmtDate(p.dlc+"T12:00:00")}</span>`;
   const sub = (mode ? [mt.format?`<span class="fmt">${esc(mt.format)}</span>`:"", fournisseursDe(p).length?esc(fournisseursDe(p).join(" · ")):""].filter(Boolean).join(" ") : `${esc(p.categorie||"")}${fournisseursDe(p).length?" · "+esc(fournisseursDe(p).join(" · ")):""}`) + (dlcTag?" "+dlcTag:"");
-  return `<div class="item">
+  return `<div class="item" data-pid="${esc(p.id)}">
     <button class="link c-n" data-act="edit-prod" data-id="${esc(p.id)}"><div class="name">${esc(nom)}</div><div class="sub">${sub}</div></button>
     <div class="c-b"><div class="bar ${st}" title="Seuil : ${nf.format(m)} ${esc(p.unite)}"><i style="width:${Math.min(100,s/max*100)}%"></i><b style="left:${m/max*100}%"></b></div><div class="sub" style="margin-top:4px">seuil ${nf.format(m)} ${esc(p.unite)}</div></div>
     <div class="qty c-q">${nf.format(s)} <small>${esc(p.unite)}</small></div>
