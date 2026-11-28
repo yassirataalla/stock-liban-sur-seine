@@ -212,6 +212,32 @@ const CANON = [
   [/^(oig cebette|cebette)/, "Cébette"], [/^(fleur pensee|fleurs de pensee)/, "Fleurs de pensée"], [/^(sakura|shakura)/, "Sakura mix"],
   [/^(cresson vene|vene cress)/, "Cresson vene"],
 ];
+// Unité naturelle de chaque produit frais, et poids moyen d'une pièce (kg) pour convertir
+const UNITE_NAT = {
+  "Abricot":["kg"], "Ananas":["pièce",1.5], "Avocat":["pièce",0.2], "Banane":["kg",0.18], "Citron jaune":["kg",0.12], "Citron vert":["kg",0.08],
+  "Clémentine":["kg",0.08], "Datte fraîche":["kg"], "Fraise":["kg"], "Framboise":["barquette"], "Grenade":["pièce",0.35], "Groseille":["barquette"],
+  "Pomme golden":["kg",0.2], "Pomme granny":["kg",0.2], "Kiwi":["pièce",0.1], "Mangue":["pièce",0.45], "Melon":["pièce",1.2], "Mûre":["barquette"],
+  "Myrtille":["barquette"], "Nectarine":["kg",0.15], "Orange à jus":["kg",0.25], "Pastèque":["pièce",6], "Poire":["kg",0.2], "Raisin":["kg"],
+  "Rhubarbe":["botte"], "Marron":["kg"], "Ail pelé":["kg"], "Asperges vertes":["kg"], "Aubergine":["kg",0.3], "Betterave":["kg",0.2],
+  "Betterave cuite":["pièce",0.5], "Carotte":["kg",0.12], "Champignon de Paris":["kg"], "Chou blanc":["pièce",1.5], "Chou-fleur":["pièce",1],
+  "Concombre":["pièce",0.35], "Échalote":["kg"], "Épinards":["kg"], "Gingembre":["kg"], "Mâche":["kg"], "Oignon jaune":["kg",0.15],
+  "Oignon rouge":["kg",0.15], "Pomme de terre":["kg",0.2], "Piment oiseau":["barquette"], "Poivron rouge":["kg",0.2], "Poivron vert":["kg",0.2],
+  "Radis":["botte"], "Roquette":["kg"], "Sucrine":["pièce"], "Salade iceberg":["pièce"], "Tomate":["kg",0.15], "Tomate grappe":["kg"],
+  "Aneth":["botte"], "Basilic":["botte"], "Coriandre":["botte"], "Menthe":["botte"], "Persil plat":["botte"], "Romarin":["botte"], "Thym":["botte"],
+  "Estragon":["botte"], "Cébette":["botte"], "Fleurs de pensée":["barquette"], "Sakura mix":["barquette"], "Cresson vene":["barquette"],
+};
+// Combien d'unités « vers » vaut une unité « u » de ce produit (null si on ne sait pas)
+function facteur(nom, u, vers, poids){
+  const a = nrm(u), b = nrm(vers), n = nrm(nom);
+  if (a === b) return 1;
+  const kgNom = (() => { const m = n.match(/(\d+(?:[.,]\d+)?)\s?(?:k|kg|kilo)\b/); if (m) return +m[1].replace(",", ".");
+    const g = n.match(/(\d+)\s?(?:g|gr)\b/); return g ? +g[1]/1000 : null; })();
+  const emballe = ["piece","colis","carton","sachet","barquette","boite","plateau","botte"].includes(a);
+  if (b === "kg") { if (emballe && kgNom) return kgNom; if (a === "piece" && poids) return poids; return null; }
+  if (b === "piece") { if (a === "kg" && poids) return Math.round(1/poids*1000)/1000; if (["colis","carton","sachet"].includes(a) && kgNom && poids) return Math.round(kgNom/poids); return null; }
+  if ((b === "barquette" || b === "botte") && a === "piece") return 1;
+  return null;
+}
 const PAS_FRAIS = /grill|saumure|\bmarin|caviar|kozat|concentre|melasse|vinaigre|sirop|confit|\broch\b|mogu|potes|\bnectar\b|jus de|eau de|surgel|\bsec\b|seche|moulu|poudre|huile/;
 function nomCommun(nom){
   const n = nrm(String(nom||"").replace(/œ/g,"oe")).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -234,15 +260,20 @@ function regrouper(){
   const G = doublons(); if (!G.length) { toast("Aucun doublon trouvé."); return; }
   const ligne = (g, gi, p, principal) => `<label class="line" style="cursor:pointer;align-items:flex-start;padding-left:${principal?0:18}px"><span style="min-width:0">${principal?`<b>Principal</b> · `:`<input type="checkbox" name="m" value="${gi}:${esc(p.id)}" checked style="width:auto;min-height:0;margin-right:8px">`}${esc(p.nom)}<br><span class="sub">${esc(p.fournisseur||"sans fournisseur")}${+p.prix?" · "+eur.format(+p.prix)+" /"+esc(p.unite):""}</span></span><span class="qty">${nf.format(+p.stock||0)} <small>${esc(p.unite)}</small></span></label>`;
   const tous = g => [g.garde, ...g.autres];
-  const stockDe = (g, u) => Math.round(tous(g).filter(p=>nrm(p.unite)===nrm(u)).reduce((s,p)=>s+(+p.stock||0),0)*1000)/1000;
-  const autresU = (g, u) => { const r={}; tous(g).filter(p=>nrm(p.unite)!==nrm(u)&&+p.stock>0).forEach(p=>r[p.unite]=(r[p.unite]||0)+(+p.stock)); return Object.entries(r).map(([k,v])=>nf.format(v)+" "+k).join(" + "); };
+  const poidsDe = g => (UNITE_NAT[g.nom]||[])[1];
+  const fc = (g, p, u) => facteur(p.nom, p.unite, u, poidsDe(g));
+  const stockDe = (g, u) => Math.round(tous(g).reduce((s,p)=>{ const f=fc(g,p,u); return s + (f!=null ? (+p.stock||0)*f : 0); },0)*10)/10;
+  const autresU = (g, u) => { const conv=[], non=[];
+    tous(g).filter(p=>+p.stock>0).forEach(p=>{ const f=fc(g,p,u); if(f==null) non.push(nf.format(+p.stock)+" "+p.unite); else if(f!==1) conv.push(nf.format(+p.stock)+" "+p.unite+" = "+nf.format(Math.round(+p.stock*f*10)/10)+" "+u); });
+    return (conv.length?"Converti : "+conv.join(" ; ")+". ":"") + (non.length?"Non converti, à ajouter à la main : "+non.join(" + ")+".":""); };
+  G.forEach(g => { const nat = (UNITE_NAT[g.nom]||[])[0]; g.unite = nat || g.garde.unite; });
   const form = modal(`<div><div class="eyebrow">Doublons</div><h2>${G.length} produits achetés chez plusieurs fournisseurs</h2></div>
     <p class="sub" style="margin:0">Chaque produit garde un seul nom ; ses fournisseurs, leurs noms sur facture et leurs prix sont listés dessous. Les stocks de même unité sont additionnés. Rien n'est supprimé : les doublons sont rattachés au produit principal et peuvent être séparés depuis sa fiche.</p>
     <div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 14px">
       ${G.map((g,gi)=>`<div style="border-bottom:1px solid var(--line);padding:8px 0"><label class="row" style="gap:8px;margin:4px 0"><input type="checkbox" name="g" value="${gi}" checked style="width:auto;min-height:0"><input name="n${gi}" value="${esc(g.nom)}" aria-label="Nom du produit" style="flex:1;min-width:0;font-weight:600"></label>
         ${ligne(g,gi,g.garde,true)}${g.autres.map(p=>ligne(g,gi,p,false)).join("")}
-        <div class="row" style="gap:8px;margin-top:6px"><span class="sub" style="font-weight:600">Stock du produit regroupé</span><span class="sp"></span><input name="s${gi}" type="number" step="any" min="0" value="${stockDe(g,g.garde.unite)}" aria-label="Stock" style="width:90px"><select name="u${gi}" data-gi="${gi}" aria-label="Unité" style="width:auto">${[...new Set([g.garde.unite,...UNITS])].map(u=>`<option ${u===g.garde.unite?"selected":""}>${esc(u)}</option>`).join("")}</select></div>
-        <div class="sub" id="rg-a${gi}" style="text-align:right">${autresU(g,g.garde.unite)?"Aussi en stock : "+esc(autresU(g,g.garde.unite))+" (à convertir si besoin)":""}</div></div>`).join("")}
+        <div class="row" style="gap:8px;margin-top:6px"><span class="sub" style="font-weight:600">Stock du produit regroupé</span><span class="sp"></span><input name="s${gi}" type="number" step="any" min="0" value="${stockDe(g,g.unite)}" aria-label="Stock" style="width:90px"><select name="u${gi}" data-gi="${gi}" aria-label="Unité" style="width:auto">${[...new Set([g.unite,...UNITS])].map(u=>`<option ${u===g.unite?"selected":""}>${esc(u)}</option>`).join("")}</select></div>
+        <div class="sub" id="rg-a${gi}" style="text-align:right">${esc(autresU(g,g.unite))}</div></div>`).join("")}
     </div>
     <div class="row"><span class="sub" id="rg-n"></span><span class="sp"></span><button type="button" class="btn" data-close>Annuler</button><button type="submit" class="btn primary">Regrouper</button></div>`,
   async fd => {
@@ -257,13 +288,15 @@ function regrouper(){
         for (const p of autres) { F.push(...((p.fournisseurs||[]).length ? p.fournisseurs : [entreeFourn(p)]));
           if (nrm(p.unite)===nrm(unite)) seuil = Math.max(seuil, +p.seuil||0); }
         const nom = String(fd.get("n"+gi)||"").trim() || g.nom;
-        const plusRecent = [...F].filter(f=>f.prix&&nrm(f.unite)===nrm(unite)).sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||""))[0];
+        F.forEach(f => { const x = facteur(f.produit, f.unite, unite, poidsDe(g)); if (f.prix && x) f.prixConv = Math.round(f.prix/x*1000)/1000; else delete f.prixConv; });
+        const plusRecent0 = [...F].filter(f=>f.prixConv).sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||""))[0];
+        const plusRecent = plusRecent0 && { ...plusRecent0, prix: plusRecent0.prixConv };
         const up = { nom, unite, fournisseurs: F, stock: Math.round(stock*1000)/1000, seuil, fusionnes: [...new Set([...(k.fusionnes||[]), ...autres.map(p=>p.id)])], majLe: now };
         if (nom !== k.nom) up.nomAvant = k.nom;
         if (unite !== k.unite) { up.uniteAvant = k.unite; if (!plusRecent) up.prix = 0; }
         if (stock !== (+k.stock||0)) await S.db.collection("mouvements").add({produitId:k.id,produitNom:nom,unite,type:"ajustement",quantite:Math.round((stock-(+k.stock||0))*1000)/1000,date:now.slice(0,19),note:"Regroupement des doublons",creeLe:now});
         if (!k.fournisseur) up.fournisseur = F.find(f=>f.nom)?.nom || "";
-        if (plusRecent && (plusRecent.prixLe||"") > (k.prixLe||"")) Object.assign(up, { prix: plusRecent.prix, prixLe: plusRecent.prixLe, prixSource: plusRecent.nom });
+        if (plusRecent && ((plusRecent.prixLe||"") > (k.prixLe||"") || unite !== k.unite)) Object.assign(up, { prix: plusRecent.prix, prixLe: plusRecent.prixLe, prixSource: plusRecent.nom });
         await S.db.doc("produits/"+k.id).update(up);
         for (const p of autres) await S.db.doc("produits/"+p.id).update({ fusionneDans: k.id, fusionneLe: now, stockTransfere: +p.stock>0 });
         n++; r += autres.length; }
@@ -271,7 +304,7 @@ function regrouper(){
     } catch(e) { fail(e); return false; }
   });
   const compte = () => { $("#rg-n",form).textContent = `${form.querySelectorAll('input[name=g]:checked').length} produits`; };
-  form.querySelectorAll("select[data-gi]").forEach(s=>s.addEventListener("change",()=>{ const gi=+s.dataset.gi, g=G[gi]; form["s"+gi].value=stockDe(g,s.value); const t=autresU(g,s.value); $("#rg-a"+gi,form).textContent = t ? "Aussi en stock : "+t+" (à convertir si besoin)" : ""; }));
+  form.querySelectorAll("select[data-gi]").forEach(s=>s.addEventListener("change",()=>{ const gi=+s.dataset.gi, g=G[gi]; form["s"+gi].value=stockDe(g,s.value); $("#rg-a"+gi,form).textContent = autresU(g,s.value); }));
   form.addEventListener("change", compte); compte();
 }
 async function separer(p){
@@ -451,7 +484,7 @@ function prodModal(p){
     <div class="f"><span>Fournisseur</span><input type="hidden" name="fournisseur" id="p-f" value="${esc(p.fournisseur||"")}"><button type="button" class="pickbtn" id="p-f-btn" aria-haspopup="dialog">${p.fournisseur?esc(p.fournisseur):`<span class="muted">Sélectionner un fournisseur</span>`}<span aria-hidden="true">▾</span></button></div>
     <label class="f">Couleur (vins)<select name="couleur" id="p-col">${["","blanc","rouge","rosé"].map(c=>`<option value="${c}" ${nrm(c)===nrm(p.couleur||mt.couleur)?"selected":""}>${c?cap(c):"—"}</option>`).join("")}</select></label>
     <label class="f">Format<input name="format" id="p-fmt" list="dl-fmt" value="${esc(p.format||"")}" placeholder="bouteille, demi-bouteille…"></label></div>
-    ${(p.fournisseurs||[]).length>1?`<div class="f"><span>Acheté chez</span><div style="border:1px solid var(--line);border-radius:12px;padding:2px 12px">${[...p.fournisseurs].sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||"")).map(f=>`<div class="line"><span style="min-width:0"><b>${esc(f.nom||"—")}</b><br><span class="sub">${esc(f.produit||"")}${f.prixLe?" · "+String(f.prixLe).split("-").reverse().join("/"):""}</span></span><span class="qty" style="white-space:nowrap">${f.prix?eur.format(f.prix)+"<small> /"+esc(f.unite)+"</small>":""}</span></div>`).join("")}</div></div>`:""}
+    ${(p.fournisseurs||[]).length>1?`<div class="f"><span>Acheté chez</span><div style="border:1px solid var(--line);border-radius:12px;padding:2px 12px">${[...p.fournisseurs].sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||"")).map(f=>`<div class="line"><span style="min-width:0"><b>${esc(f.nom||"—")}</b><br><span class="sub">${esc(f.produit||"")}${f.prixLe?" · "+String(f.prixLe).split("-").reverse().join("/"):""}</span></span><span class="qty" style="white-space:nowrap;text-align:right">${f.prix?eur.format(f.prix)+"<small> /"+esc(f.unite)+"</small>":""}${f.prixConv&&nrm(f.unite)!==nrm(p.unite)?`<br><small>≈ ${eur.format(f.prixConv)} /${esc(p.unite)}</small>`:""}</span></div>`).join("")}</div></div>`:""}
     <datalist id="dl-fmt">${["bouteille","demi-bouteille","grande bouteille","magnum","canette","fût"].map(f=>`<option value="${f}">`).join("")}</datalist>
     <datalist id="dl-sup">${S.fournisseurs.map(f=>`<option value="${esc(f.nom)}">`).join("")}</datalist>
     ${isNew?"":`<p class="sub" style="margin:0">Modifier le stock ici remplace la valeur sans créer de mouvement. Pour une livraison ou une sortie, utilisez « + Mouvement ».</p>`}
