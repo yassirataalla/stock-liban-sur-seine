@@ -65,6 +65,11 @@ function render(){
   if (focused) { const el=document.getElementById(focused); if(el){ el.focus(); try{ el.setSelectionRange(pos,pos);}catch(e){} } }
 }
 
+function panneauRelances(){
+  const R = window.__pieces && window.__pieces.aRelancer ? window.__pieces.aRelancer() : [];
+  if(!R.length) return "";
+  return `<section class="panel"><div class="pad row"><h2>À relancer</h2><span class="sp"></span><span class="pill p-out">${R.length}</span></div><div class="list">${R.slice(0,8).map(r=>`<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-p="open" data-id="${esc(r.p.id)}" data-t="${esc(r.p.type)}"><div class="name">${esc(r.titre)}</div><div class="sub">${esc(r.detail)}</div></button><button class="btn" data-p="relancer" data-id="${esc(r.p.id)}" data-t="${esc(r.p.type)}">Relancer</button></div>`).join("")}</div></section>`;
+}
 function vPieces(){ return window.__pieces ? window.__pieces.view(S.view) : `<div class="panel empty">Chargement des devis et factures…</div>`; }
 
 function emptyCatalog(){
@@ -89,6 +94,9 @@ function vAccueil(){
     <div class="panel kpi ${out?"alert":""}"><span class="l">En rupture</span><span class="v">${out}</span><span class="sub">stock à zéro</span></div>
     <div class="panel kpi"><span class="l">Pertes ce mois</span><span class="v">${eur.format(pertes)}</span><span class="sub">casse, péremption</span></div>
   </div>
+  ${panneauRelances()}
+  ${(()=>{ const H=haussesRecentes().slice(0,8); if(!H.length) return "";
+    return `<section class="panel"><div class="pad row"><h2>Hausses de prix</h2><span class="sp"></span><span class="sub">45 derniers jours</span></div><div class="list">${H.map(h=>`<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-prod" data-id="${esc(h.p.id)}"><div class="name">${esc(h.p.nom)}</div><div class="sub">${esc(h.fournisseur)} · ${eur.format(h.avant)} → ${eur.format(h.apres)} /${esc(h.unite)} · ${fmtDate(h.le+"T12:00:00")}${(()=>{ const mc=moinsCher(h.p); return mc&&mc.min.nom!==h.fournisseur?` · moins cher chez ${esc(mc.min.nom)}`:""; })()}</div></button><span class="pill p-out">+${ecart(h.apres,h.avant)} %</span></div>`).join("")}</div></section>`; })()}
   <section class="panel pad row report-card"><div style="min-width:0;flex:1 1 260px"><h2>Rapport de stock</h2><p class="sub" style="margin:4px 0 0">Un PDF clair à imprimer ou à envoyer : synthèse en mots, valeur par catégorie, liste de commande par fournisseur, état complet du stock et mouvements des 30 derniers jours.</p></div><button class="btn primary" data-act="pdf">Télécharger le rapport PDF</button></section>
   ${(()=>{ const D=P.filter(p=>{ const j=joursDlc(p); return j!=null&&j<=3; }).sort((x,y)=>joursDlc(x)-joursDlc(y));
     return D.length?`<section class="panel"><div class="pad row"><h2>Dates limites à surveiller</h2><span class="sp"></span><span class="pill p-out">${D.length}</span></div><div class="list">${D.map(p=>{ const j=joursDlc(p); return `<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-prod" data-id="${esc(p.id)}"><div class="name">${esc(p.nom)}</div><div class="sub">${nf.format(+p.stock||0)} ${esc(p.unite)} · DLC ${fmtDate(p.dlc+"T12:00:00")}</div></button><span class="pill ${j<=0?"p-out":"p-low"}">${j<0?"Dépassée":j===0?"Aujourd'hui":j===1?"Demain":"Dans "+j+" jours"}</span></div>`; }).join("")}</div></section>`:""; })()}
@@ -315,6 +323,128 @@ async function separer(p){
   } catch(e) { fail(e); }
 }
 
+/* ---------- Prix par fournisseur : comparaison et hausses ---------- */
+function poidsNat(p){ return (UNITE_NAT[p.nom] || UNITE_NAT[nomCommun(p.nom)] || [])[1]; }
+// Prix d'une entrée fournisseur ramené à l'unité du produit (null si on ne sait pas convertir)
+function convPrix(p, e){ const x = facteur(e.produit || p.nom, e.unite || p.unite, p.unite, poidsNat(p)); return +e.prix && x ? Math.round(e.prix / x * 1000) / 1000 : null; }
+function sourcesPrix(p){
+  const F = (p.fournisseurs || []).length ? p.fournisseurs : (p.fournisseur && +p.prix ? [{ nom: p.fournisseur, produit: p.nom, prix: +p.prix, unite: p.unite, prixLe: p.prixLe || "" }] : []);
+  const par = {}; F.forEach(e => { const pk = convPrix(p, e); if (!e.nom || !pk) return; if (!par[e.nom] || (e.prixLe || "") > (par[e.nom].prixLe || "")) par[e.nom] = { ...e, pk }; });
+  return Object.values(par).sort((a, b) => a.pk - b.pk);
+}
+// Le fournisseur le moins cher (dernier prix connu de chacun), s'il y en a au moins deux
+function moinsCher(p){ const L = sourcesPrix(p); return L.length > 1 ? { min: L[0], max: L[L.length - 1], liste: L } : null; }
+const ecart = (a, b) => Math.round((a / b - 1) * 100);
+// Enregistre un prix d'achat sur un produit et repère une hausse de plus de 10 %
+function appliquerPrix(p, e){
+  const F = [...((p.fournisseurs || []).length ? p.fournisseurs : (p.fournisseur && +p.prix ? [entreeFourn(p)] : []))].map(f => ({ ...f }));
+  let j = F.findIndex(f => f.nom === e.nom && nrm(f.produit || "") === nrm(e.produit || ""));
+  if (j < 0) j = F.findIndex(f => f.nom === e.nom && nrm(f.unite) === nrm(e.unite));
+  const avant = j >= 0 ? F[j] : null, ent = { ...(avant || {}), ...e };
+  if (j >= 0) F[j] = ent; else F.push(ent);
+  F.forEach(f => { const c = convPrix(p, f); if (c) f.prixConv = c; else delete f.prixConv; });
+  const up = { fournisseurs: F };
+  const recent = [...F].filter(f => f.prixConv).sort((a, b) => (b.prixLe || "").localeCompare(a.prixLe || ""))[0];
+  if (recent && (recent.prixLe || "") >= (p.prixLe || "")) Object.assign(up, { prix: recent.prixConv, prixLe: recent.prixLe || "", prixSource: (recent.nom + " " + (recent.facture || "")).trim() });
+  if (!p.fournisseur) up.fournisseur = e.nom;
+  const pa = avant && convPrix(p, avant), pn = convPrix(p, ent);
+  if (pa && pn && pn > pa * 1.10 && (e.prixLe || "") >= (avant.prixLe || ""))
+    up.hausses = [...(p.hausses || []).slice(-9), { fournisseur: e.nom, avant: pa, apres: pn, unite: p.unite, le: e.prixLe || today() }];
+  return up;
+}
+function haussesRecentes(jours = 45){
+  const lim = new Date(Date.now() - jours * 864e5).toISOString().slice(0, 10), L = [];
+  S.produits.forEach(p => (p.hausses || []).forEach(h => { if ((h.le || "") >= lim) L.push({ p, ...h }); }));
+  return L.sort((a, b) => (b.le || "").localeCompare(a.le || ""));
+}
+
+/* ---------- Facture fournisseur : photo ou PDF ---------- */
+function produitFacture(des){
+  const n = nrm(des); if (!n) return null;
+  let p = S.produits.find(x => (x.fournisseurs || []).some(f => nrm(f.produit) === n)) || S.produits.find(x => nrm(x.nom) === n);
+  if (p) return p;
+  const f = S.fusionnes.find(x => nrm(x.nom) === n); if (f) return prod(f.fusionneDans) || null;
+  const c = nrm(nomCommun(des));
+  if (CANON.some(([, k]) => nrm(k) === c)) { p = S.produits.find(x => nrm(nomCommun(x.nom)) === c); if (p) return p; }
+  const mots = s => new Set(nrm(String(s).replace(/œ/gi, "oe")).replace(/[^a-z ]+/g, " ").split(" ").filter(w => w.length >= 4).map(w => w.replace(/(s|x)$/, "")));
+  const A = mots(des); if (!A.size) return null;
+  let best = null, sc = 0;
+  for (const x of S.produits) { const B = mots(x.nom); if (!B.size) continue; const com = [...A].filter(w => B.has(w)).length; const s = com / Math.min(A.size, B.size); if (com && s > sc) { sc = s; best = x; } }
+  return sc >= 0.67 ? best : null;
+}
+function nomPropre(des){
+  const c = nomCommun(des); if (CANON.some(([, k]) => k === c)) return c;
+  const s = des.trim(); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s;
+}
+async function scanFacture(files){
+  if (S.readOnly || !S.db) { toast("Lecture seule."); return; }
+  layer.innerHTML = `<div class="overlay"><div class="modal" style="text-align:center;justify-items:center"><div class="scan-anim" aria-hidden="true"><i></i></div><h2>Lecture de la facture</h2><p class="sub" id="sc-p" style="margin:0" role="status">Préparation…</p></div></div>`;
+  const etat = t => { const el = $("#sc-p", layer); if (el) el.textContent = t; };
+  let L, R;
+  try { const m = await import("./scan.js"); L = await m.lireFichiers(files, etat); R = m.analyser(L, S.fournisseurs.map(f => f.nom)); }
+  catch (e) { console.error(e); close(); toast("Lecture impossible. Vérifiez la connexion internet (la première lecture télécharge l'outil)."); return; }
+  if (!R.articles.length) { close(); toast(L.length ? "Aucune ligne d'article reconnue. Reprenez la photo bien à plat, avec plus de lumière." : "Rien n'a pu être lu sur ce fichier."); return; }
+  const photo = [...files].some(f => !/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name));
+  const A = R.articles.map((a, i) => { const p = produitFacture(a.des);
+    const nat = UNITE_NAT[nomPropre(a.des)] || [], uNew = nat[0] || a.unite;
+    const x = p ? facteur(a.des, a.unite, p.unite, poidsNat(p)) : facteur(a.des, a.unite, uNew, nat[1]);
+    const doute = a.pu > 300 || (photo && Math.abs(a.qte * a.pu - a.total) > Math.max(0.05, a.total * 0.02));
+    return { ...a, i, p, uNew: x ? uNew : a.unite, nouveau: !p, nom: nomPropre(a.des), q: x ? Math.round(a.qte * x * 1000) / 1000 : a.qte, conv: !!x, doute }; });
+  let four = R.fournisseur || "";
+  const unitDe = a => a.p ? a.p.unite : a.uNew;
+  const ligne = a => `<div class="sc-l${a.doute ? " doute" : ""}" data-i="${a.i}">
+      <label class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap"><input type="checkbox" name="ok" value="${a.i}" ${a.doute ? "" : "checked"} style="width:auto;min-height:0;margin-top:3px">
+        <span style="min-width:0;flex:1"><span class="sub" style="display:block;overflow-wrap:anywhere">${esc(a.des)}</span>${a.doute ? `<span class="sub t-sortie">Chiffres douteux : vérifiez</span>` : ""}</span>
+        <b class="qty" style="white-space:nowrap">${eur.format(a.total)}</b></label>
+      <div class="sc-g"><button type="button" class="pickbtn sc-p" data-i="${a.i}">${a.p ? `<span>${esc(a.p.nom)}</span>` : `<span><span class="pill p-info" style="margin-right:6px">Nouveau</span>${esc(a.nom)}</span>`}<span aria-hidden="true">▾</span></button>
+        <span class="row" style="gap:6px;flex-wrap:nowrap"><input name="q${a.i}" type="number" step="any" min="0" inputmode="decimal" value="${a.q}" aria-label="Quantité reçue" style="width:84px;text-align:right"><span class="sub" id="u${a.i}">${esc(unitDe(a))}</span></span></div>
+      <div class="sub">${nf.format(a.qte)} ${esc(a.unite)} × ${eur.format(a.pu)}${a.p && a.conv && nrm(a.unite) !== nrm(a.p.unite) ? ` · ≈ ${eur.format(a.total / (a.q || 1))} /${esc(a.p.unite)}` : ""}</div></div>`;
+  const form = modal(`<div><div class="eyebrow">Facture fournisseur</div><h2>${A.length} ligne${A.length > 1 ? "s" : ""} lue${A.length > 1 ? "s" : ""}</h2></div>
+    <div class="grid2"><div class="f"><span>Fournisseur</span><input type="hidden" name="four" id="sc-f" value="${esc(four)}"><button type="button" class="pickbtn" id="sc-fb">${four ? esc(four) : `<span class="muted">Choisir</span>`}<span aria-hidden="true">▾</span></button></div>
+      <label class="f">Date de la facture<input name="date" type="date" value="${esc(R.date || today())}"></label>
+      <label class="f">Numéro de facture<input name="num" value="${esc(R.numero || "")}"></label>
+      <div class="f"><span>Total HT</span><div class="sc-tot" id="sc-t"></div></div></div>
+    <div class="sc-opts"><label><input type="checkbox" name="stock" checked> Ajouter les quantités au stock</label><label><input type="checkbox" name="prix" checked> Mettre à jour les prix d'achat</label></div>
+    <div class="sc-list">${A.map(ligne).join("")}</div>
+    <p class="sub" style="margin:0">Touchez un produit pour le changer. Les lignes sans produit correspondant créent un nouveau produit. Rien n'est enregistré avant « Enregistrer ».</p>
+    <div class="row"><span class="sp"></span><button type="button" class="btn" data-close>Annuler</button><button type="submit" class="btn primary">Enregistrer</button></div>`,
+  async fd => {
+    four = String(fd.get("four") || "").trim(); if (!four) { toast("Choisissez le fournisseur."); return false; }
+    const date = String(fd.get("date") || today()), num = String(fd.get("num") || "").trim(), ok = new Set(fd.getAll("ok").map(Number));
+    const enStock = !!fd.get("stock"), enPrix = !!fd.get("prix"), note = `Facture ${four}${num ? " n° " + num : ""}`, now = new Date().toISOString();
+    let n = 0, h = 0, crees = 0;
+    try {
+      if (!S.fournisseurs.some(f => cleSup(f.nom) === cleSup(four))) await S.db.collection("fournisseurs").add({ nom: four, telephone: "", jours: "", notes: "" });
+      for (const a of A) { if (!ok.has(a.i)) continue;
+        const q = Math.max(0, +fd.get("q" + a.i) || 0), e = { nom: four, produit: a.des, prix: Math.round(a.pu * 1000) / 1000, unite: a.unite, prixLe: date, facture: num };
+        if (a.p) { const p = prod(a.p.id) || a.p;
+          if (enPrix) { const up = appliquerPrix(p, e); if (up.hausses && up.hausses.length > (p.hausses || []).length) h++; await S.db.doc("produits/" + p.id).update({ ...up, majLe: now }); Object.assign(p, up); }
+          if (enStock && q > 0) await enregistrerMouvement(p, "entree", q, note);
+        } else {
+          const id = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+          const frais = RE_FRUIT.test(" " + nrm(a.nom) + " ") || RE_LEGUME.test(" " + nrm(a.nom) + " ") || RE_HERBE.test(" " + nrm(a.nom) + " ");
+          const pq = q && a.uNew !== a.unite ? Math.round(a.total / q * 1000) / 1000 : e.prix;
+          await S.db.doc("produits/" + id).set({ nom: a.nom, categorie: frais ? "Fruits & légumes" : "Épicerie", unite: a.uNew, stock: enStock ? q : 0, seuil: 0, prix: pq, fournisseur: four, fournisseurs: [e], prixLe: date, prixSource: note, origine: "facture", majLe: now });
+          if (enStock && q > 0) await S.db.collection("mouvements").add({ produitId: id, produitNom: a.nom, unite: a.uNew, type: "entree", quantite: q, date: date + "T" + new Date().toTimeString().slice(0, 8), note, creeLe: now });
+          crees++;
+        }
+        n++; }
+      toast(`${n} ligne${n > 1 ? "s" : ""} enregistrée${n > 1 ? "s" : ""}${crees ? `, ${crees} nouveau${crees > 1 ? "x" : ""} produit${crees > 1 ? "s" : ""}` : ""}${h ? ` · ${h} hausse${h > 1 ? "s" : ""} de prix repérée${h > 1 ? "s" : ""}` : ""}`);
+    } catch (e) { fail(e); return false; }
+  });
+  form.classList.add("wide");
+  const total = () => { const s = A.filter(a => form.querySelector(`input[name=ok][value="${a.i}"]`).checked).reduce((t, a) => t + a.total, 0);
+    $("#sc-t", form).innerHTML = `<b>${eur.format(s)}</b>${R.totalHT != null ? ` <span class="sub">${Math.abs(s - R.totalHT) < 0.05 ? "· identique à la facture" : "· facture : " + eur.format(R.totalHT)}</span>` : ""}`; };
+  form.addEventListener("change", total); total();
+  $("#sc-fb", form).addEventListener("click", () => pickSupplier($("#sc-f", form).value, nom => { $("#sc-f", form).value = nom; $("#sc-fb", form).innerHTML = (nom ? esc(nom) : `<span class="muted">Choisir</span>`) + `<span aria-hidden="true">▾</span>`; }));
+  form.querySelectorAll(".sc-p").forEach(b => b.addEventListener("click", () => { const a = A[+b.dataset.i];
+    pickProduct(a.p ? a.p.id : "", id => { const p = prod(id); if (!p) return; a.p = p; a.nouveau = false;
+      const x = facteur(a.des, a.unite, p.unite, poidsNat(p)); a.conv = !!x; if (x) form["q" + a.i].value = Math.round(a.qte * x * 1000) / 1000;
+      b.innerHTML = `<span>${esc(p.nom)}</span><span aria-hidden="true">▾</span>`; $("#u" + a.i, form).textContent = p.unite;
+      form.querySelector(`input[name=ok][value="${a.i}"]`).checked = true; total(); });
+  }));
+}
+
 function vStock(){
   if(!S.produits.length) return `<h1>Stock</h1>`+emptyCatalog();
   const tous = S.produits;
@@ -339,7 +469,7 @@ function vStock(){
     const par = {}; L.forEach(p => (par[groupe(p)] ||= []).push(p));
     corps = pages.filter(x=>par[x]).map(x => `<div class="gsec"><div class="row"><h2>${esc(x)} <span class="muted n">${par[x].length}</span></h2><span class="sp"></span><button class="btn" data-grp="${esc(x)}">Ouvrir la page</button></div>${listeProduits(par[x], x==="Alcool"?"alcool":"cat")}</div>`).join("");
   } else corps = listeProduits(L, "cat");
-  return `<div class="row"><div><div class="eyebrow">Stock</div><h1>${esc(g || "Tout le stock")}</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`${exemplesInutiles().length?`<button class="btn" data-act="nettoyer">Nettoyer (${exemplesInutiles().length})</button>`:""}${doublons().length?`<button class="btn" data-act="regrouper">Doublons (${doublons().length})</button>`:""}<button class="btn" data-act="import-csv">Importer un fichier</button><button class="btn" data-act="new-prod">+ Produit</button>`}</div>
+  return `<div class="row"><div><div class="eyebrow">Stock</div><h1>${esc(g || "Tout le stock")}</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`${exemplesInutiles().length?`<button class="btn" data-act="nettoyer">Nettoyer (${exemplesInutiles().length})</button>`:""}<button class="btn primary" data-act="scan">Scanner une facture</button>${doublons().length?`<button class="btn" data-act="regrouper">Doublons (${doublons().length})</button>`:""}<button class="btn" data-act="import-csv">Importer un fichier</button><button class="btn" data-act="new-prod">+ Produit</button>`}</div>
   <div class="gtabs" role="tablist" aria-label="Catégories">${tab("", "Tout", tous)}${pages.filter(x=>x===g||nb(x).length).map(x=>tab(x, x, nb(x))).join("")}</div>
   <div class="filters" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <input class="search" id="f-q" style="grid-column:1/-1" type="search" placeholder="Rechercher un produit ou un fournisseur" value="${esc(S.q)}" aria-label="Rechercher">
@@ -391,7 +521,7 @@ function vCommandes(){
     const envoi=(mob?`<a class="btn" target="_blank" rel="noopener" href="https://wa.me/${mob}?text=${encodeURIComponent(texteCommande(k))}">WhatsApp</a>`:"")+(f&&f.email?`<a class="btn" href="mailto:${esc(f.email)}?subject=${encodeURIComponent("Commande Liban sur Seine – "+new Date().toLocaleDateString("fr-FR"))}&body=${encodeURIComponent(texteCommande(k))}">E-mail</a>`:"");
     return `<section class="panel pad sup"><div class="row" style="margin-bottom:6px"><div style="min-width:0"><h3>${esc(k)}</h3>${f&&(f.telephone||f.jours)?`<div class="sub">${esc(f.telephone||"")}${f.telephone&&f.jours?" · ":""}${f.jours?"livre : "+esc(f.jours):""}</div>`:""}</div><span class="sp"></span><button class="btn" data-act="copy" data-sup="${esc(k)}">Copier</button></div>
       ${envoi?`<div class="row" style="margin-bottom:6px">${envoi}</div>`:(f?`<p class="sub" style="margin:0 0 6px">Ajoutez un portable ou un e-mail à ce fournisseur pour lui envoyer la commande en un geste.</p>`:"")}
-      ${g[k].map(p=>`<div class="line"><span><span class="name">${esc(p.nom)}</span> ${pill(status(p))}<br><span class="sub">en stock ${nf.format(+p.stock||0)} ${esc(p.unite)}</span></span><span class="qty">${nf.format(suggest(p))} <small>${esc(p.unite)}</small></span></div>`).join("")}
+      ${g[k].map(p=>`<div class="line"><span><span class="name">${esc(p.nom)}</span> ${pill(status(p))}<br><span class="sub">en stock ${nf.format(+p.stock||0)} ${esc(p.unite)}</span>${(()=>{ const mc=moinsCher(p); const ici=mc&&mc.liste.find(e=>e.nom===k); return mc&&mc.min.nom!==k&&(!ici||ici.pk>mc.min.pk*1.03)?`<br><span class="sub" style="color:var(--cedar);font-weight:600">Moins cher chez ${esc(mc.min.nom)} : ${eur.format(mc.min.pk)} /${esc(p.unite)}${ici?` (−${ecart(ici.pk,mc.min.pk)} %)`:""}</span>`:""; })()}</span><span class="qty">${nf.format(suggest(p))} <small>${esc(p.unite)}</small></span></div>`).join("")}
     </section>`;}).join("")}</div>`;
 }
 
@@ -484,7 +614,7 @@ function prodModal(p){
     <div class="f"><span>Fournisseur</span><input type="hidden" name="fournisseur" id="p-f" value="${esc(p.fournisseur||"")}"><button type="button" class="pickbtn" id="p-f-btn" aria-haspopup="dialog">${p.fournisseur?esc(p.fournisseur):`<span class="muted">Sélectionner un fournisseur</span>`}<span aria-hidden="true">▾</span></button></div>
     <label class="f">Couleur (vins)<select name="couleur" id="p-col">${["","blanc","rouge","rosé"].map(c=>`<option value="${c}" ${nrm(c)===nrm(p.couleur||mt.couleur)?"selected":""}>${c?cap(c):"—"}</option>`).join("")}</select></label>
     <label class="f">Format<input name="format" id="p-fmt" list="dl-fmt" value="${esc(p.format||"")}" placeholder="bouteille, demi-bouteille…"></label></div>
-    ${(p.fournisseurs||[]).length>1?`<div class="f"><span>Acheté chez</span><div style="border:1px solid var(--line);border-radius:12px;padding:2px 12px">${[...p.fournisseurs].sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||"")).map(f=>`<div class="line"><span style="min-width:0"><b>${esc(f.nom||"—")}</b><br><span class="sub">${esc(f.produit||"")}${f.prixLe?" · "+String(f.prixLe).split("-").reverse().join("/"):""}</span></span><span class="qty" style="white-space:nowrap;text-align:right">${f.prix?eur.format(f.prix)+"<small> /"+esc(f.unite)+"</small>":""}${f.prixConv&&nrm(f.unite)!==nrm(p.unite)?`<br><small>≈ ${eur.format(f.prixConv)} /${esc(p.unite)}</small>`:""}</span></div>`).join("")}</div></div>`:""}
+    ${(p.fournisseurs||[]).length>=1&&!isNew?`<div class="f"><span>Acheté chez</span><div style="border:1px solid var(--line);border-radius:12px;padding:2px 12px">${[...p.fournisseurs].sort((a,b)=>(b.prixLe||"").localeCompare(a.prixLe||"")).map(f=>{ const mc=moinsCher(p), pk=convPrix(p,f), best=mc&&mc.min.nom===f.nom&&nrm(mc.min.produit||"")===nrm(f.produit||""); return `<div class="line"><span style="min-width:0"><b>${esc(f.nom||"—")}</b>${best?` <span class="pill p-ok">Le moins cher</span>`:mc&&pk&&pk>mc.min.pk*1.005?` <span class="sub t-sortie">+${ecart(pk,mc.min.pk)} %</span>`:""}<br><span class="sub">${esc(f.produit||"")}${f.prixLe?" · "+String(f.prixLe).split("-").reverse().join("/"):""}</span></span><span class="qty" style="white-space:nowrap;text-align:right">${f.prix?eur.format(f.prix)+"<small> /"+esc(f.unite)+"</small>":""}${f.prixConv&&nrm(f.unite)!==nrm(p.unite)?`<br><small>≈ ${eur.format(f.prixConv)} /${esc(p.unite)}</small>`:""}</span></div>`; }).join("")}</div></div>`:""}
     <datalist id="dl-fmt">${["bouteille","demi-bouteille","grande bouteille","magnum","canette","fût"].map(f=>`<option value="${f}">`).join("")}</datalist>
     <datalist id="dl-sup">${S.fournisseurs.map(f=>`<option value="${esc(f.nom)}">`).join("")}</datalist>
     ${isNew?"":`<p class="sub" style="margin:0">Modifier le stock ici remplace la valeur sans créer de mouvement. Pour une livraison ou une sortie, utilisez « + Mouvement ».</p>`}
@@ -896,9 +1026,7 @@ async function importAchats(data){
         if(!e) await S.db.collection("fournisseurs").add({nom:f.nom,telephone:f.telephone||"",email:f.email||"",adresse:f.adresse||"",notes:f.notes||""});
         else { const up={}; for(const k of ["telephone","email","adresse"]) if(f[k]&&!e[k]) up[k]=f[k]; if(f.notes&&!String(e.notes||"").includes(f.notes)) up.notes=[e.notes,f.notes].filter(Boolean).join(" · "); if(Object.keys(up).length) await S.db.doc("fournisseurs/"+e.id).update(up); } }
       let nm=0, na=0; const now=new Date().toISOString();
-      for(const x of maj) if(iMaj.has(x.i)){ const up={prix:Math.round(+x.prix*1000)/1000, prixLe:x.date||"", prixSource:(x.fournisseur+" "+(x.facture||"")).trim(), majLe:now}; if(!x.p.fournisseur) up.fournisseur=x.fournisseur;
-        if((x.p.fournisseurs||[]).length){ const F=[...x.p.fournisseurs], i=F.findIndex(f=>f.nom===x.fournisseur&&nrm(f.produit)===nrm(x.nom)), e={nom:x.fournisseur,produit:x.nom,prix:up.prix,unite:x.unite||"",prixLe:x.date||""}; if(i>=0) F[i]={...F[i],...e}; else F.push(e); up.fournisseurs=F; if((x.date||"")<(x.p.prixLe||"")) { delete up.prix; delete up.prixLe; delete up.prixSource; } }
-        await S.db.doc("produits/"+x.p.id).update(up); nm++; }
+      for(const x of maj) if(iMaj.has(x.i)){ const up={...appliquerPrix(x.p,{nom:x.fournisseur,produit:x.nom,prix:Math.round(+x.prix*1000)/1000,unite:x.unite||"",prixLe:x.date||"",facture:x.facture||""}), majLe:now}; await S.db.doc("produits/"+x.p.id).update(up); nm++; }
       for(const x of nouveaux) if(iAdd.has(x.i)){ await S.db.collection("produits").add({nom:x.nom,categorie:x.categorie||"Épicerie",unite:x.unite||"pièce",stock:0,seuil:0,prix:Math.round(+x.prix*1000)/1000,fournisseur:x.fournisseur||"",tva:+x.tva||0,prixLe:x.date||"",prixSource:(x.fournisseur+" "+(x.facture||"")).trim(),origine:"factures",majLe:now}); na++; }
       toast(`${nm} prix mis à jour, ${na} produit${na>1?"s":""} ajouté${na>1?"s":""}`);
     }catch(e){ fail(e); return false; }
@@ -1043,9 +1171,11 @@ document.addEventListener("click",e=>{
   else if(a==="backup") sauvegarde(t);
   else if(a==="nettoyer") nettoyer();
   else if(a==="regrouper") regrouper();
+  else if(a==="scan") $("#scan-file").click();
 });
 $("#btn-move").addEventListener("click",()=>mvModal("entree"));
 $("#sup-file").addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) importSup(f); });
+$("#scan-file").addEventListener("change",e=>{ const f=[...(e.target.files||[])]; e.target.value=""; if(f.length) scanFacture(f); });
 $("#csv-file").addEventListener("change",e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) importCsv(f); });
 const SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICO = {
@@ -1056,6 +1186,7 @@ const ICO = {
   hist:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>', carte:'<path d="M4 4h12a3 3 0 0 1 3 3v13H7a3 3 0 0 1-3-3z"/><path d="M8 9h7M8 13h7M8 17h4"/>',
   pdf:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15l3 3 3-3"/>', csv:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
   out:'<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>', inst:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  scan:'<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   devis:'<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>', fact:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
 };
 function sheetMore(){
@@ -1064,22 +1195,24 @@ function sheetMore(){
   layer.innerHTML = `<div class="overlay"><div class="modal"><div class="row"><div><div class="eyebrow">Liban sur Seine</div><h2>Toutes les rubriques</h2></div></div>
     <div class="tiles">${t("mouvements","mv","Mouvements")}${t("inventaire","inv","Inventaire")}${t("commandes","cmd","À commander", n?`<span class="count">${n}</span>`:"")}
     ${t("propositions","carte","Propositions")}${t("fournisseurs","sup","Fournisseurs")}${t("historique","hist","Historique")}${t("carte","carte","Carte")}</div>
-    <div class="tiles"><button class="tile" id="m-bak">${SVG(ICO.inst)}<span>Sauvegarde</span></button>${S.produits.length?`<button class="tile" id="m-pdf">${SVG(ICO.pdf)}<span>Rapport PDF</span></button><button class="tile" id="m-csv">${SVG(ICO.csv)}<span>Export CSV</span></button>`:""}
+    <div class="tiles"><button class="tile" id="m-scan">${SVG(ICO.scan)}<span>Facture fournisseur</span></button><button class="tile" id="m-bak">${SVG(ICO.inst)}<span>Sauvegarde</span></button>${S.produits.length?`<button class="tile" id="m-pdf">${SVG(ICO.pdf)}<span>Rapport PDF</span></button><button class="tile" id="m-csv">${SVG(ICO.csv)}<span>Export CSV</span></button>`:""}
     ${!$("#btn-install").hidden?`<button class="tile" id="m-inst">${SVG(ICO.inst)}<span>Installer</span></button>`:""}<button class="tile red" id="m-out">${SVG(ICO.out)}<span>Déconnexion</span></button></div>
     <p class="sub" style="margin:0;text-align:center">${esc(S.userEmail||"")}</p></div></div>`;
   layer.querySelector(".overlay").addEventListener("click",e=>{ if(e.target.classList.contains("overlay")) close(); });
   const on=(id,f)=>{ const el=layer.querySelector("#"+id); if(el) el.onclick=()=>{ close(); f(); }; };
-  on("m-bak",()=>sauvegarde(null)); on("m-pdf",()=>exportPdf(null)); on("m-csv",exportCsv); on("m-inst",()=>$("#btn-install").click()); on("m-out",()=>$("#btn-logout").click());
+  on("m-bak",()=>sauvegarde(null)); on("m-scan",()=>$("#scan-file").click()); on("m-pdf",()=>exportPdf(null)); on("m-csv",exportCsv); on("m-inst",()=>$("#btn-install").click()); on("m-out",()=>$("#btn-logout").click());
 }
 function sheetNew(){
   const act = (id,ico,l,s,attr="") => `<button class="action" id="${id}" ${attr}><i>${SVG(ICO[ico])}</i><span>${l}<small>${s}</small></span></button>`;
   layer.innerHTML = `<div class="overlay"><div class="modal"><div><div class="eyebrow">Nouveau</div><h2>Que voulez-vous faire ?</h2></div>
     ${act("n-ai","ai","Assistant rapide","Écrivez ou dictez : « 3 cartons Mistro rouge livrés »")}
+    ${act("n-sc","scan","Facture fournisseur","Photo ou PDF : stock et prix mis à jour")}
     ${act("n-mv","mv","Entrée ou sortie de stock","Livraison reçue, utilisation en cuisine, perte")}
     ${act("n-dv","devis","Nouveau devis","Traiteur, livraison, mariage, événement",'data-p="new-devis"')}
     ${act("n-fc","fact","Nouvelle facture","Numéro suivant attribué automatiquement",'data-p="new-facture"')}</div></div>`;
   layer.querySelector(".overlay").addEventListener("click",e=>{ if(e.target.classList.contains("overlay")) close(); });
   layer.querySelector("#n-ai").onclick=()=>{ close(); assistant(); };
+  layer.querySelector("#n-sc").onclick=()=>{ close(); $("#scan-file").click(); };
   layer.querySelector("#n-mv").onclick=()=>{ if(S.readOnly||!S.produits.length){ close(); toast(S.produits.length?"Lecture seule.":"Ajoutez d'abord des produits au stock."); return; } mvModal("entree"); };
   ["#n-dv","#n-fc"].forEach(s=>layer.querySelector(s).addEventListener("click",()=>setTimeout(close,0)));
 }

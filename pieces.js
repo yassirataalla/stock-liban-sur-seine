@@ -6,7 +6,7 @@ const P = { db: null, devis: [], factures: [], propositions: [], clients: [], ca
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lss = () => window.__lss;
 const toast = m => lss() && lss().toast ? lss().toast(m) : alert(m);
-const rerender = () => { const l = lss(); if (l && ["devis", "factures", "historique"].includes(l.S.view)) l.render(); };
+const rerender = () => { const l = lss(); if (l && ["devis", "factures", "historique", "accueil"].includes(l.S.view)) l.render(); };
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const fdate = iso => { if (!iso) return "—"; const [y, m, d] = iso.split("-"); return `${d}/${m}/${y}`; };
 const slug = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "client";
@@ -367,11 +367,13 @@ function messageClient(p, relance) {
   const c = P.config, t = totaux(p), isF = p.type === "facture", nom = (p.client && (p.client.attention || p.client.nom)) || "";
   const ech = new Date((p.date || today()) + "T12:00:00"); ech.setDate(ech.getDate() + 30);
   const isP = p.type === "proposition";
-  const sujet = relance ? `Relance – facture ${p.numero} – ${c.nom || "Liban sur Seine"}` : `${NOMS[p.type]} ${p.numero} – ${c.nom || "Liban sur Seine"}`;
+  const nRel = (p.relances || []).length;
+  const sujet = relance ? `${nRel ? (nRel + 1) + "e relance" : "Relance"} – ${NOMS[p.type].toLowerCase()} ${p.numero} – ${c.nom || "Liban sur Seine"}` : `${NOMS[p.type]} ${p.numero} – ${c.nom || "Liban sur Seine"}`;
+  if (relance && !isF) return { sujet, corps: `Bonjour${nom ? " " + nom : ""},\n\nJe me permets de revenir vers vous au sujet de ${isP ? "notre proposition" : "notre devis"} ${p.numero}${p.objet ? " – " + p.objet : ""}, envoyé${isP ? "e" : ""} le ${fdate(p.envoyeLe || p.date)}${isP ? "" : ` (${eur(t.ttc)} TTC)`}.\n\nAvez-vous pu en prendre connaissance ? Nous restons à votre disposition pour l'ajuster à vos envies (menu, nombre de personnes, date), et nous serions ravis de vous accueillir ou de vous livrer.\n\n${isP ? "Il vous suffit de nous indiquer la formule retenue." : "Pour confirmer, il suffit de nous renvoyer le devis signé."}\n\nCordialement,\n${c.nom || "Liban sur Seine"}\n${c.tel || ""}` };
   const corps = isP && !relance
     ? `Bonjour${nom ? " " + nom : ""},\n\nVeuillez trouver ci-joint notre proposition ${p.numero}${p.objet ? " – " + p.objet : ""}, avec ${formules(p).length} formules au choix :\n${formules(p).map(f => `- ${f.titre} : ${eur(f.ttc)} TTC`).join("\n")}\n\nIl vous suffit de nous indiquer la formule retenue : nous vous enverrons aussitôt le devis correspondant. Nous pouvons bien sûr adapter les formules à vos envies.\n\nCordialement,\n${c.nom || "Liban sur Seine"}\n${c.tel || ""}`
     : relance
-    ? `Bonjour${nom ? " " + nom : ""},\n\nSauf erreur de notre part, la facture ${p.numero} du ${fdate(p.date)} d'un montant de ${eur(t.ttc)} TTC reste à régler (échéance : ${fdate(ech.toISOString().slice(0, 10))}).\n\nVous trouverez la facture en pièce jointe. Le règlement peut se faire par virement :\n${c.titulaire ? "Titulaire : " + c.titulaire + "\n" : ""}${c.iban ? "IBAN : " + c.iban + "\n" : ""}${c.bic ? "BIC : " + c.bic + "\n" : ""}\nSi le paiement a déjà été effectué, merci de ne pas tenir compte de ce message.\n\nCordialement,\n${c.nom || "Liban sur Seine"}\n${c.tel || ""}`
+    ? `Bonjour${nom ? " " + nom : ""},\n\nSauf erreur de notre part, la facture ${p.numero} du ${fdate(p.date)} d'un montant de ${eur(t.ttc)} TTC reste à régler (échéance : ${fdate(ech.toISOString().slice(0, 10))}).\n\nVous trouverez la facture en pièce jointe. Le règlement peut se faire par virement :\n${c.titulaire ? "Titulaire : " + c.titulaire + "\n" : ""}${c.iban ? "IBAN : " + c.iban + "\n" : ""}${c.bic ? "BIC : " + c.bic + "\n" : ""}\n${nRel ? "Sans règlement de votre part sous 8 jours, des pénalités de retard pourront être appliquées conformément à nos conditions de paiement.\n\n" : ""}Si le paiement a déjà été effectué, merci de ne pas tenir compte de ce message.\n\nCordialement,\n${c.nom || "Liban sur Seine"}\n${c.tel || ""}`
     : `Bonjour${nom ? " " + nom : ""},\n\nVeuillez trouver ci-joint ${isF ? "notre facture" : "notre devis"} ${p.numero}${p.objet ? " – " + p.objet : ""}, d'un montant de ${eur(t.ttc)} TTC.\n\n${isF ? "Paiement à 30 jours par virement. Merci de rappeler le numéro de facture." : "N'hésitez pas à nous contacter pour toute question. Pour valider, il suffit de nous renvoyer le devis signé."}\n\nCordialement,\n${c.nom || "Liban sur Seine"}\n${c.tel || ""}`;
   return { sujet, corps };
 }
@@ -387,8 +389,8 @@ async function envoyer(p, relance, btn) {
       location.href = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps + "\n\n(PDF joint : " + nomFichier(p) + ")")}`;
       toast("PDF téléchargé : joignez-le au message qui s'ouvre.");
     }
-    if (relance) { const r = [...(p.relances || []), today()]; p.relances = r; await P.db.doc("factures/" + p.id).update({ relances: r }); toast("Relance notée le " + fdate(today())); }
-    else if (p.type !== "facture" && (p.statut || "brouillon") === "brouillon") { p.statut = "envoye"; await P.db.doc(COLS[p.type] + "/" + p.id).update({ statut: "envoye" }); if (E && E.id === p.id) { E.statut = "envoye"; draw(); } }
+    if (relance) { const r = [...(p.relances || []), today()]; p.relances = r; await P.db.doc(COLS[p.type] + "/" + p.id).update({ relances: r }); toast("Relance notée le " + fdate(today())); rerender(); }
+    else if (p.type !== "facture" && (p.statut || "brouillon") === "brouillon") { p.statut = "envoye"; p.envoyeLe = today(); await P.db.doc(COLS[p.type] + "/" + p.id).update({ statut: "envoye", envoyeLe: today() }); if (E && E.id === p.id) { E.statut = "envoye"; E.envoyeLe = p.envoyeLe; draw(); } }
   } catch (e) { console.error(e); toast("Envoi impossible. Vérifiez la connexion internet."); }
   finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t0; } }
 }
@@ -520,6 +522,7 @@ document.addEventListener("click", async e => {
   if (a === "params") return params();
   if (a === "compta") return exportCompta();
   if (a === "ventes") return ventes();
+  if (a === "relancer") { const p = find(b.dataset.id, b.dataset.t); if (p) envoyer(p, true, b); return; }
   if (a === "relance-row") { const p = find(b.dataset.id, "facture"); if (p) envoyer(p, true, b); return; }
   if (a === "pick-cat") { P.pick.cat = b.dataset.c; drawPick(); return; }
   if (a === "pick-add") { const m = carte().find(x => x.id === b.dataset.id); if (m && E) { const l = E.lignes.find(l => l.designation === m.designation && +l.pu === +m.pu); if (l) l.qte = (+l.qte || 0) + 1; else insererLigne({ designation: m.designation, description: m.description || "", qte: 1, pu: +m.pu || 0, tva: +m.tva || 10 }); drawPick(); } return; }
@@ -663,4 +666,18 @@ function carteForm(m) {
     if (!d.designation) return; try { await save("catalogue", m.id, d); toast("Carte mise à jour"); fermer(); } catch (x) { toast("Enregistrement impossible."); } };
 }
 
-window.__pieces = { start, view, carte: () => carte(), ventes, data: () => P, statut, totaux, ouvrir: (id, t) => { const p = find(id, t); if (p) open(p, false); return !!p; }, setFiltre: f => { P.filtre = f; } };
+// Factures en retard et devis / propositions envoyés sans réponse depuis 7 jours, pas relancés cette semaine
+function aRelancer() {
+  const jours = d => Math.floor((new Date(today() + "T12:00:00") - new Date(d + "T12:00:00")) / 864e5);
+  const dernier = p => (p.relances || []).slice(-1)[0];
+  const libre = p => !dernier(p) || jours(dernier(p)) >= 7;
+  const rel = p => dernier(p) ? `relancé${p.type === "devis" ? "" : "e"} le ${fdate(dernier(p))}` : "jamais relancé" + (p.type === "devis" ? "" : "e");
+  const qui = p => (p.client && (p.client.nom || p.client.attention)) || "Client";
+  const L = [];
+  P.factures.forEach(p => { if (statut(p).k !== "retard" || !libre(p)) return; const ech = new Date((p.date || today()) + "T12:00:00"); ech.setDate(ech.getDate() + 30);
+    L.push({ p, prio: 0, j: jours(ech.toISOString().slice(0, 10)), titre: `${qui(p)} · facture ${p.numero}`, detail: `${eur(totaux(p).ttc)} TTC · en retard de ${jours(ech.toISOString().slice(0, 10))} jours · ${rel(p)}` }); });
+  [...P.devis, ...(P.propositions || [])].forEach(p => { const d = p.envoyeLe || p.date; if ((p.statut || "brouillon") !== "envoye" || !d || jours(d) < 7 || !libre(p)) return;
+    L.push({ p, prio: 1, j: jours(d), titre: `${qui(p)} · ${NOMS[p.type].toLowerCase()} ${p.numero || ""}`.trim(), detail: `${p.type === "proposition" ? "" : eur(totaux(p).ttc) + " TTC · "}envoyé${p.type === "devis" ? "" : "e"} il y a ${jours(d)} jours, sans réponse · ${rel(p)}` }); });
+  return L.sort((a, b) => a.prio - b.prio || b.j - a.j);
+}
+window.__pieces = { start, view, aRelancer, carte: () => carte(), ventes, data: () => P, statut, totaux, ouvrir: (id, t) => { const p = find(id, t); if (p) open(p, false); return !!p; }, setFiltre: f => { P.filtre = f; } };
