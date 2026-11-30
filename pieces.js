@@ -23,38 +23,36 @@ css.textContent = `
 .p-mute{background:var(--line);color:var(--muted)}
 .prow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,2fr) 118px 128px 74px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
 .prow:first-child{border-top:0}
-.prow .num{font-weight:700;font-variant-numeric:tabular-nums}
-.prow .ttc{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-.kind{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.prow .num{font-weight:600;font-variant-numeric:tabular-nums}
+.prow .ttc{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.kind{font-size:12px;font-weight:500;color:var(--muted)}
 .kind.f{color:var(--sumac)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{all:unset;cursor:pointer;padding:6px 12px;border-radius:99px;border:1px solid var(--line);font-weight:600;font-size:13px;color:var(--muted);background:var(--surface)}
-.chip[aria-pressed="true"]{background:var(--cedar);color:var(--cedar-ink);border-color:var(--cedar)}
 .psheet{position:fixed;inset:0;z-index:25;background:var(--bg);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 .psheet .sh{position:sticky;top:0;z-index:2;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .psheet .sh .wrap{display:flex;align-items:center;gap:10px;padding-block:10px;flex-wrap:wrap}
 .psheet .sh h2{flex:1 1 200px;min-width:0}
 .psheet main{display:grid;gap:16px;padding-block:16px 80px}
-.psheet section h3{margin:0 0 10px;font-family:var(--f-display);font-size:22px;font-weight:700}
+.psheet section h3{margin:0 0 12px;font-family:var(--f-display);font-size:22px;font-weight:600}
 .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .fgrid .wide{grid-column:1/-1}
-textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:9px 11px;width:100%;resize:vertical;min-height:64px}
+textarea{font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;width:100%;resize:vertical;min-height:64px}
 .pline{display:grid;grid-template-columns:minmax(0,1fr) 76px 84px 104px 88px 104px 40px;gap:8px;align-items:start;padding:12px 0;border-top:1px dashed var(--line)}
 .pline:first-child{border-top:0}
 .pline.psec{grid-template-columns:1fr 40px;align-items:center}
-.pline.psec input{font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--sumac);background:var(--sumac-soft);border-color:transparent}
+.pline.psec input{font-weight:600;color:var(--sumac);background:var(--sumac-soft);border-color:transparent}
 .pline .des{display:grid;gap:6px}
-.pline .lt{text-align:right;font-weight:700;padding-top:10px;font-variant-numeric:tabular-nums}
+.pline .lt{text-align:right;font-weight:600;padding-top:12px;font-variant-numeric:tabular-nums}
 .pline small{display:none}
-.phead{display:grid;grid-template-columns:minmax(0,1fr) 76px 84px 104px 88px 104px 40px;gap:8px;padding:4px 0 8px;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.phead{display:grid;grid-template-columns:minmax(0,1fr) 76px 84px 104px 88px 104px 40px;gap:8px;padding:4px 0 8px;border-bottom:1px solid var(--line);font-size:13px;font-weight:500;color:var(--faint)}
 .phead span:nth-child(6){text-align:right}
 .pline textarea{min-height:40px;padding-block:8px;font-style:italic}
 .pline textarea:placeholder-shown{min-height:40px;height:40px}
 .ptot{display:grid;gap:4px;margin-left:auto;max-width:340px;padding-top:10px;font-variant-numeric:tabular-nums}
 .ptot div{display:flex;justify-content:space-between;gap:16px}
-.ptot .big{font-size:18px;font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;color:var(--cedar)}
-.warn{background:var(--amber-soft);color:var(--amber);border-radius:10px;padding:10px 14px;font-weight:500}
-.okbox{background:var(--cedar-soft);color:var(--cedar);border-radius:10px;padding:10px 14px;font-weight:500}
+.ptot .big{font-size:18px;font-weight:600;border-top:1px solid var(--line);padding-top:8px;margin-top:4px;color:var(--cedar)}
+.warn{background:var(--amber-soft);color:var(--amber);border-radius:12px;padding:12px 16px;font-weight:500}
+.okbox{background:var(--cedar-soft);color:var(--cedar);border-radius:12px;padding:12px 16px;font-weight:500}
 @media (max-width:820px){
   .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n t" "c c" "s a"}
   .prow .c-n{grid-area:n}.prow .c-c{grid-area:c}.prow .ttc{grid-area:t}.prow .c-s{grid-area:s}.prow .c-a{grid-area:a;justify-self:end}
@@ -323,9 +321,9 @@ document.addEventListener("change", onInput);
 
 async function enregistrer(quiet) {
   const p = E;
-  if (!String(p.client.nom || "").trim()) { toast("Indiquez le nom du client."); return false; }
+  if (!String(p.client.nom || "").trim()) { toast("Indiquez le nom du client"); return false; }
   p.lignes = p.lignes.filter(l => String(l.designation || "").trim() || +l.pu);
-  if (!p.lignes.length) { toast("Ajoutez au moins une prestation."); draw(); return false; }
+  if (!p.lignes.length) { toast("Ajoutez au moins une prestation"); draw(); return false; }
   const col = COLS[p.type];
   const dup = liste(p.type).find(x => x.numero === p.numero && x.id !== p.id);
   if (dup) { toast(`Le numéro ${p.numero} existe déjà. Changez-le avant d'enregistrer.`); return false; }
@@ -359,8 +357,8 @@ async function partager(p) {
   try {
     const d = await pdfDoc(p); const file = new File([d.output("blob")], nomFichier(p), { type: "application/pdf" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: nomFichier(p) });
-    else { d.save(nomFichier(p)); toast("Partage indisponible : le PDF a été téléchargé."); }
-  } catch (e) { if (e && e.name !== "AbortError") toast("Partage impossible."); }
+    else { d.save(nomFichier(p)); toast("Partage indisponible : le PDF a été téléchargé"); }
+  } catch (e) { if (e && e.name !== "AbortError") toast("Partage impossible"); }
 }
 
 function messageClient(p, relance) {
@@ -387,7 +385,7 @@ async function envoyer(p, relance, btn) {
     } else {
       d.save(nomFichier(p));
       location.href = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps + "\n\n(PDF joint : " + nomFichier(p) + ")")}`;
-      toast("PDF téléchargé : joignez-le au message qui s'ouvre.");
+      toast("PDF téléchargé : joignez-le au message qui s'ouvre");
     }
     if (relance) { const r = [...(p.relances || []), today()]; p.relances = r; await P.db.doc(COLS[p.type] + "/" + p.id).update({ relances: r }); toast("Relance notée le " + fdate(today())); rerender(); }
     else if (p.type !== "facture" && (p.statut || "brouillon") === "brouillon") { p.statut = "envoye"; p.envoyeLe = today(); await P.db.doc(COLS[p.type] + "/" + p.id).update({ statut: "envoye", envoyeLe: today() }); if (E && E.id === p.id) { E.statut = "envoye"; E.envoyeLe = p.envoyeLe; draw(); } }
@@ -398,7 +396,7 @@ async function envoyer(p, relance, btn) {
 /* ---------- export comptable ---------- */
 function exportCompta() {
   const L = P.factures.slice().sort((x, y) => (x.numero || "").localeCompare(y.numero || ""));
-  if (!L.length) { toast("Aucune facture à exporter."); return; }
+  if (!L.length) { toast("Aucune facture à exporter"); return; }
   const n2 = v => (Math.round((+v || 0) * 100) / 100).toFixed(2).replace(".", ",");
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const tauxs = [...new Set(L.flatMap(f => (f.lignes || []).filter(l => !l.section).map(l => +l.tva || 0)))].sort((x, y) => x - y);
@@ -423,7 +421,7 @@ function params() {
     <div class="row"><span class="sp"></span><button type="button" class="btn" id="pf-x">Annuler</button><button type="submit" class="btn primary">Enregistrer</button></div></form></div>`;
   const close2 = () => lay.innerHTML = "";
   document.getElementById("pf-x").onclick = close2;
-  document.getElementById("pf").onsubmit = async e => { e.preventDefault(); const d = {}; keys.forEach(([k]) => d[k] = document.getElementById("cfg-" + k).value.trim()); try { await P.db.doc("config/entreprise").set(d); P.config = { ...DEFAULT_CONFIG, ...d }; toast("Paramètres enregistrés"); close2(); } catch (x) { toast("Enregistrement impossible."); } };
+  document.getElementById("pf").onsubmit = async e => { e.preventDefault(); const d = {}; keys.forEach(([k]) => d[k] = document.getElementById("cfg-" + k).value.trim()); try { await P.db.doc("config/entreprise").set(d); P.config = { ...DEFAULT_CONFIG, ...d }; toast("Paramètres enregistrés"); close2(); } catch (x) { toast("Enregistrement impossible"); } };
 }
 function importer() {
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".json,application/json";
@@ -439,7 +437,7 @@ function importer() {
           await save(col, x.id, x); n++; }
       }
       toast(`Historique importé : ${n} élément${n > 1 ? "s" : ""} ajouté${n > 1 ? "s" : ""}${skip ? `, ${skip} déjà présent${skip > 1 ? "s" : ""}` : ""}.`);
-    } catch (e) { toast("Ce fichier n'est pas un historique Liban sur Seine valide."); }
+    } catch (e) { toast("Ce fichier n'est pas un historique Liban sur Seine valide"); }
   };
   inp.click();
 }
@@ -493,7 +491,7 @@ document.addEventListener("scroll", recaler, true); window.addEventListener("res
 const find = (id, t) => (liste(t) || P.devis).find(x => x.id === id);
 function versDevis(prop) {
   const F = formules(prop);
-  if (!F.length) { toast("Ajoutez au moins une formule avec un prix."); return; }
+  if (!F.length) { toast("Ajoutez au moins une formule avec un prix"); return; }
   const lay = document.getElementById("layer");
   lay.innerHTML = `<div class="overlay"><div class="modal"><h2>Quelle formule le client a choisie ?</h2><p class="sub" style="margin:0">Un devis numéroté est créé avec cette formule. La proposition passe en « Devis créé ».</p>
     <div style="display:grid;gap:8px">${F.map((f, i) => `<button class="btn" data-fo="${i}" style="justify-content:space-between;text-align:left;min-height:54px"><span>${esc(f.titre)}</span><b>${eur(f.ttc)} TTC</b></button>`).join("")}</div>
@@ -507,7 +505,7 @@ function versDevis(prop) {
     dv.date = d; dv.numero = numero("devis", d);
     try { await save("devis", dv.id, dv); await P.db.doc(`propositions/${prop.id}`).update({ statut: "accepte", devisId: dv.id, formuleChoisie: f.titre });
       toast(`Devis ${dv.numero} créé : ${f.titre}`); open(dv, false); }
-    catch (x) { toast("Création du devis impossible."); }
+    catch (x) { toast("Création du devis impossible"); }
   });
 }
 document.addEventListener("click", async e => {
@@ -517,7 +515,7 @@ document.addEventListener("click", async e => {
   if (a === "new-devis") return open(nouvelle("devis"), true);
   if (a === "new-facture") return open(nouvelle("facture"), true);
   if (a === "new-proposition") return open(nouvelle("proposition"), true);
-  if (a === "open" || a === "goto") { const p = find(b.dataset.id, b.dataset.t); if (p) open(p, false); else toast("Document introuvable."); return; }
+  if (a === "open" || a === "goto") { const p = find(b.dataset.id, b.dataset.t); if (p) open(p, false); else toast("Document introuvable"); return; }
   if (a === "pdf") { const p = find(b.dataset.id, b.dataset.t); if (p) telecharger(p, b); return; }
   if (a === "params") return params();
   if (a === "compta") return exportCompta();
@@ -552,7 +550,7 @@ document.addEventListener("click", async e => {
     const f = nouvelle("facture", { client: dv.client, livraison: dv.livraison, objet: dv.objet, lignes: dv.lignes, devisId: dv.id, refDevis: dv.numero, conditions: `Réf. devis N° ${dv.numero}\n\n${COND_FACT}` });
     f.date = d; f.numero = numero("facture", d);
     try { await save("factures", f.id, f); await P.db.doc(`devis/${dv.id}`).update({ statut: "facture", factureId: f.id }); toast(`Facture ${f.numero} créée à partir du devis`); open(f, false); }
-    catch (x) { toast("Création de la facture impossible."); }
+    catch (x) { toast("Création de la facture impossible"); }
     return;
   }
   if (a === "del") {
@@ -562,7 +560,7 @@ document.addEventListener("click", async e => {
       if (!derniere) { toast(E.type === "facture" ? "Pour que les numéros se suivent sans trou, cette facture ne peut pas être supprimée. Mettez son paiement sur « Annulée »." : "Pour que les numéros se suivent sans trou, ce devis ne peut pas être supprimé. Mettez son statut sur « Refusé »."); return; }
     }
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = `Confirmer : supprimer ${E.type === "facture" ? "la facture" : E.type === "proposition" ? "la proposition" : "le devis"} ${E.numero}`; return; }
-    try { await P.db.doc(`${COLS[E.type]}/${E.id}`).delete(); toast("Supprimé"); close(); } catch (x) { toast("Suppression impossible."); }
+    try { await P.db.doc(`${COLS[E.type]}/${E.id}`).delete(); toast("Supprimé"); close(); } catch (x) { toast("Suppression impossible"); }
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && E && !document.getElementById("layer").innerHTML) close(); });
@@ -612,7 +610,7 @@ function blocRecette(m) {
   return `<div style="border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px"><div class="row"><h3 style="margin:0">Fiche technique</h3><span class="sp"></span><button type="button" class="btn" id="cf-ing">+ Ingrédient</button></div>
     <p class="sub" style="margin:0">Quantité d'ingrédient pour <b>une portion</b>, dans l'unité du stock. Quand vous enregistrez des ventes, le stock est déduit automatiquement.</p>
     ${R.length ? R.map((r, i) => { const p = prodDe(r.produitId); return `<div class="row" style="gap:8px;flex-wrap:nowrap"><span style="flex:1;min-width:0"><span class="name">${esc(p ? p.nom : r.nom + " (introuvable)")}</span><span class="sub" style="display:block">${p && +p.prix ? eur((+r.qte || 0) * p.prix) + " · " + eur(p.prix) + " / " + esc(p.unite) : "prix d'achat inconnu"}</span></span><input data-ri="${i}" type="number" step="0.001" min="0" inputmode="decimal" value="${esc(r.qte)}" style="width:90px" aria-label="Quantité par portion"><span class="sub" style="width:42px">${esc(p ? p.unite : r.unite || "")}</span><button type="button" class="icon" data-rx="${i}" aria-label="Retirer">×</button></div>`; }).join("")
-      : `<p class="sub" style="margin:0;font-style:italic">Aucun ingrédient pour l'instant.</p>`}
+      : `<p class="sub" style="margin:0">Aucun ingrédient pour l'instant</p>`}
     ${R.length ? `<div class="kpis" style="grid-template-columns:repeat(3,1fr);margin:0"><div class="panel kpi" style="padding:10px"><span class="l">Coût matière</span><span class="v" style="font-size:18px">${eur(c.cout)}</span></div><div class="panel kpi" style="padding:10px"><span class="l">Marge HT</span><span class="v" style="font-size:18px">${eur(c.marge)}</span></div><div class="panel kpi" style="padding:10px"><span class="l">Food cost</span><span class="v" style="font-size:18px;color:${c.pct > 35 ? "var(--sumac)" : c.pct > 30 ? "var(--amber)" : "inherit"}">${c.ht ? Math.round(c.pct) + " %" : "—"}</span></div></div>
       ${c.manque ? `<p class="sub" style="margin:0;color:var(--amber)">${c.manque} ingrédient${c.manque > 1 ? "s" : ""} sans prix d'achat : coût incomplet. Ajoutez le prix dans la fiche produit du stock.</p>` : ""}` : ""}</div>`;
 }
@@ -630,10 +628,10 @@ function ventes() {
     e.preventDefault(); const fd = new FormData(e.target), besoin = {}, plats = [];
     items.forEach(m => { const n = +fd.get(m.id) || 0; if (n > 0) { plats.push(n + " " + m.designation); m.recette.forEach(r => { besoin[r.produitId] = (besoin[r.produitId] || 0) + n * (+r.qte || 0); }); } });
     const ids = Object.keys(besoin).filter(id => besoin[id] > 0 && prodDe(id));
-    if (!ids.length) { toast("Indiquez au moins une vente."); return; }
+    if (!ids.length) { toast("Indiquez au moins une vente"); return; }
     const note = ("Ventes : " + plats.join(", ")).slice(0, 200);
     try { for (const id of ids) await L.enregistrerMouvement(prodDe(id), "sortie", Math.round(besoin[id] * 1000) / 1000, note); toast(`Stock mis à jour : ${ids.length} ingrédient${ids.length > 1 ? "s" : ""} déduit${ids.length > 1 ? "s" : ""}`); fermer(); }
-    catch (x) { toast("Mise à jour du stock impossible."); }
+    catch (x) { toast("Mise à jour du stock impossible"); }
   };
 }
 function carteForm(m) {
@@ -661,9 +659,9 @@ function carteForm(m) {
   brancher();
   ["cf-p", "cf-t"].forEach(id => document.getElementById(id).addEventListener("change", majRec));
   const del = document.getElementById("cf-del");
-  if (del) del.onclick = async () => { if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "Confirmer la suppression"; return; } try { await P.db.doc("catalogue/" + m.id).delete(); toast("Article supprimé"); fermer(); } catch (x) { toast("Suppression impossible."); } };
+  if (del) del.onclick = async () => { if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "Confirmer la suppression"; return; } try { await P.db.doc("catalogue/" + m.id).delete(); toast("Article supprimé"); fermer(); } catch (x) { toast("Suppression impossible"); } };
   document.getElementById("cf").onsubmit = async e => { e.preventDefault(); const d = { ...m, recette: m.recette, categorie: document.getElementById("cf-c").value.trim() || "Divers", designation: document.getElementById("cf-d").value.trim(), description: document.getElementById("cf-x").value.trim(), pu: Math.round((+document.getElementById("cf-p").value || 0) * 100) / 100, tva: +document.getElementById("cf-t").value };
-    if (!d.designation) return; try { await save("catalogue", m.id, d); toast("Carte mise à jour"); fermer(); } catch (x) { toast("Enregistrement impossible."); } };
+    if (!d.designation) return; try { await save("catalogue", m.id, d); toast("Carte mise à jour"); fermer(); } catch (x) { toast("Enregistrement impossible"); } };
 }
 
 // Factures en retard et devis / propositions envoyés sans réponse depuis 7 jours, pas relancés cette semaine

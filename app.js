@@ -44,7 +44,7 @@ function countUp(root){
     requestAnimationFrame(step);
   });
 }
-function fail(e){ if(e && (e.code==="invalid_argument"||e.code==="permission-denied")){ S.readOnly=true; toast("Vous n'avez pas le droit de modifier ce stock."); render(); } else if(e && e.code==="quota_exceeded"){ toast("Stockage plein : supprimez d'anciens mouvements."); } else toast("Enregistrement impossible. Réessayez dans un instant."); }
+function fail(e){ if(e && (e.code==="invalid_argument"||e.code==="permission-denied")){ S.readOnly=true; toast("Vous n'avez pas le droit de modifier ce stock"); render(); } else if(e && e.code==="quota_exceeded"){ toast("Stockage plein : supprimez d'anciens mouvements"); } else toast("Enregistrement impossible. Réessayez dans un instant."); }
 
 /* ---------- Vues ---------- */
 function render(){
@@ -123,7 +123,7 @@ function rowProduit(p, mode){
     <button class="link c-n" data-act="edit-prod" data-id="${esc(p.id)}"><div class="name">${esc(nom)}</div><div class="sub">${sub}</div></button>
     <div class="c-b"><div class="bar ${st}" title="Seuil : ${nf.format(m)} ${esc(p.unite)}"><i style="width:${Math.min(100,s/max*100)}%"></i><b style="left:${m/max*100}%"></b></div><div class="sub" style="margin-top:4px">seuil ${nf.format(m)} ${esc(p.unite)}</div></div>
     <div class="qty c-q">${nf.format(s)} <small>${esc(p.unite)}</small></div>
-    <div class="c-s">${pill(st)}</div>
+    <div class="c-s">${st==="ok"?"":pill(st)}</div>
     <div class="acts c-a">${can?`<button class="icon out" aria-label="Sortie de ${esc(p.nom)}" data-act="mv" data-type="sortie" data-id="${esc(p.id)}">−</button><button class="icon in" aria-label="Entrée de ${esc(p.nom)}" data-act="mv" data-type="entree" data-id="${esc(p.id)}">+</button>`:""}</div>
   </div>`;
 }
@@ -265,7 +265,7 @@ function doublons(){
 }
 function entreeFourn(p){ return { nom: p.fournisseur || "", produit: p.nom, prix: +p.prix || 0, unite: p.unite || "", prixLe: p.prixLe || "", id: p.id }; }
 function regrouper(){
-  const G = doublons(); if (!G.length) { toast("Aucun doublon trouvé."); return; }
+  const G = doublons(); if (!G.length) { toast("Aucun doublon trouvé"); return; }
   const ligne = (g, gi, p, principal) => `<label class="line" style="cursor:pointer;align-items:flex-start;padding-left:${principal?0:18}px"><span style="min-width:0">${principal?`<b>Principal</b> · `:`<input type="checkbox" name="m" value="${gi}:${esc(p.id)}" checked style="width:auto;min-height:0;margin-right:8px">`}${esc(p.nom)}<br><span class="sub">${esc(p.fournisseur||"sans fournisseur")}${+p.prix?" · "+eur.format(+p.prix)+" /"+esc(p.unite):""}</span></span><span class="qty">${nf.format(+p.stock||0)} <small>${esc(p.unite)}</small></span></label>`;
   const tous = g => [g.garde, ...g.autres];
   const poidsDe = g => (UNITE_NAT[g.nom]||[])[1];
@@ -377,7 +377,7 @@ function nomPropre(des){
   const s = des.trim(); return s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s;
 }
 async function scanFacture(files){
-  if (S.readOnly || !S.db) { toast("Lecture seule."); return; }
+  if (S.readOnly || !S.db) { toast("Lecture seule"); return; }
   layer.innerHTML = `<div class="overlay"><div class="modal" style="text-align:center;justify-items:center"><div class="scan-anim" aria-hidden="true"><i></i></div><h2>Lecture de la facture</h2><p class="sub" id="sc-p" style="margin:0" role="status">Préparation…</p></div></div>`;
   const etat = t => { const el = $("#sc-p", layer); if (el) el.textContent = t; };
   let L, R;
@@ -409,7 +409,7 @@ async function scanFacture(files){
     <p class="sub" style="margin:0">Touchez un produit pour le changer. Les lignes sans produit correspondant créent un nouveau produit. Rien n'est enregistré avant « Enregistrer ».</p>
     <div class="row"><span class="sp"></span><button type="button" class="btn" data-close>Annuler</button><button type="submit" class="btn primary">Enregistrer</button></div>`,
   async fd => {
-    four = String(fd.get("four") || "").trim(); if (!four) { toast("Choisissez le fournisseur."); return false; }
+    four = String(fd.get("four") || "").trim(); if (!four) { toast("Choisissez le fournisseur"); return false; }
     const date = String(fd.get("date") || today()), num = String(fd.get("num") || "").trim(), ok = new Set(fd.getAll("ok").map(Number));
     const enStock = !!fd.get("stock"), enPrix = !!fd.get("prix"), note = `Facture ${four}${num ? " n° " + num : ""}`, now = new Date().toISOString();
     let n = 0, h = 0, crees = 0;
@@ -469,7 +469,8 @@ function vStock(){
     const par = {}; L.forEach(p => (par[groupe(p)] ||= []).push(p));
     corps = pages.filter(x=>par[x]).map(x => `<div class="gsec"><div class="row"><h2>${esc(x)} <span class="muted n">${par[x].length}</span></h2><span class="sp"></span><button class="btn" data-grp="${esc(x)}">Ouvrir la page</button></div>${listeProduits(par[x], x==="Alcool"?"alcool":"cat")}</div>`).join("");
   } else corps = listeProduits(L, "cat");
-  return `<div class="row"><div><div class="eyebrow">Stock</div><h1>${esc(g || "Tout le stock")}</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`${exemplesInutiles().length?`<button class="btn" data-act="nettoyer">Nettoyer (${exemplesInutiles().length})</button>`:""}<button class="btn primary" data-act="scan">Scanner une facture</button>${doublons().length?`<button class="btn" data-act="regrouper">Doublons (${doublons().length})</button>`:""}<button class="btn" data-act="import-csv">Importer un fichier</button><button class="btn" data-act="new-prod">+ Produit</button>`}</div>
+  return `<div class="row"><div>${g?`<div class="eyebrow">Stock</div>`:""}<h1>${esc(g || "Tout le stock")}</h1></div><span class="sp"></span>${S.readOnly||!S.db?"":`<button class="btn" data-act="new-prod">+ Produit</button><button class="btn primary" data-act="scan">Scanner une facture</button>`}</div>
+  ${S.readOnly||!S.db?"":`<div class="row tools"><button class="btn ghost" data-act="import-csv">Importer un fichier</button>${doublons().length?`<button class="btn ghost" data-act="regrouper">Regrouper ${doublons().length} doublon${doublons().length>1?"s":""}</button>`:""}${exemplesInutiles().length?`<button class="btn ghost" data-act="nettoyer">Nettoyer ${exemplesInutiles().length} exemple${exemplesInutiles().length>1?"s":""}</button>`:""}</div>`}
   <div class="gtabs" role="tablist" aria-label="Catégories">${tab("", "Tout", tous)}${pages.filter(x=>x===g||nb(x).length).map(x=>tab(x, x, nb(x))).join("")}</div>
   <div class="filters" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
     <input class="search" id="f-q" style="grid-column:1/-1" type="search" placeholder="Rechercher un produit ou un fournisseur" value="${esc(S.q)}" aria-label="Rechercher">
@@ -533,7 +534,7 @@ function vFournisseurs(){
   ${chipsFourn()}
   ${S.fp ? produitsFourn(S.fp) : `<section class="panel">${L.length?L.map(f=>{ const n=S.produits.filter(p=>fournisseursDe(p).includes(f.nom)).length;
     const info=[f.nature,f.telephone,f.email,f.jours?"livre : "+f.jours:"",f.compte?"compte "+f.compte:""].filter(Boolean).map(esc).join(" · ");
-    return `<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-sup" data-id="${esc(f.id)}" style="min-width:0"><div class="name">${esc(f.nom)}</div><div class="sub">${info||"Ajouter téléphone, e-mail et jours de livraison"}</div></button><span class="tag">${n} produit${n>1?"s":""}</span></div>`;}).join(""):`<div class="empty">${S.fournisseurs.length?"Aucun fournisseur ne correspond à cette recherche.":"Ajoutez vos fournisseurs (primeur, boucherie halal, épicerie orientale…) ou importez votre liste."}</div>`}</section>`}`;
+    return `<div class="mv" style="grid-template-columns:minmax(0,1fr) auto"><button class="link" data-act="edit-sup" data-id="${esc(f.id)}" style="min-width:0"><div class="name">${esc(f.nom)}</div><div class="sub">${info||"Ajouter téléphone, e-mail et jours de livraison"}</div></button><span class="sub" style="font-variant-numeric:tabular-nums">${n} produit${n>1?"s":""}</span></div>`;}).join(""):`<div class="empty">${S.fournisseurs.length?"Aucun fournisseur ne correspond à cette recherche.":"Ajoutez vos fournisseurs (primeur, boucherie halal, épicerie orientale…) ou importez votre liste."}</div>`}</section>`}`;
 }
 function chipsFourn(){
   const c={}; S.produits.forEach(p=>fournisseursDe(p).forEach(f=>{ c[f]=(c[f]||0)+1; }));
@@ -702,7 +703,7 @@ function pickSupplier(courant, onPick){
       const nom=box.querySelector("#nf-nom").value.trim(), err=box.querySelector("#nf-err");
       if(!nom){ err.textContent="Indiquez le nom du fournisseur."; err.hidden=false; return; }
       const deja=S.fournisseurs.find(f=>cleSup(f.nom)===cleSup(nom));
-      if(deja){ toast(`« ${deja.nom} » existe déjà : il est sélectionné.`); choisir(deja.nom); return; }
+      if(deja){ toast(`« ${deja.nom} » existe déjà : il est sélectionné`); choisir(deja.nom); return; }
       try{ await S.db.collection("fournisseurs").add({nom,telephone:box.querySelector("#nf-tel").value.trim(),email:box.querySelector("#nf-mail").value.trim(),adresse:box.querySelector("#nf-adr").value.trim(),jours:"",notes:""}); toast(`Fournisseur « ${nom} » créé`); choisir(nom); }catch(e){ fail(e); }
     };
   };
@@ -744,10 +745,10 @@ function pickProduct(courant, onPick){
 /* ---------- Import d'une liste de fournisseurs (CSV) ---------- */
 async function importSup(file){
   let rows; try{ rows=parseCsv(await file.text()); }catch(e){ rows=[]; }
-  if(rows.length<2){ toast("Fichier vide ou illisible."); return; }
+  if(rows.length<2){ toast("Fichier vide ou illisible"); return; }
   const head=rows[0].map(nrm), col=(...n)=>head.findIndex(h=>n.some(x=>h.startsWith(x)));
   const c={nom:col("nom","fournisseur"),rs:col("raison"),compte:col("compte"),nature:col("nature","type"),tel:col("tel"),mail:col("e-mail","email","mail"),adr:col("adresse"),jours:col("jours"),notes:col("notes","remarque")};
-  if(c.nom<0){ toast("Il faut au moins une colonne « Nom »."); return; }
+  if(c.nom<0){ toast("Il faut au moins une colonne « Nom »"); return; }
   const g=(r,i)=>i>=0?String(r[i]||"").trim():"";
   const items=rows.slice(1).map(r=>({nom:g(r,c.nom),raisonSociale:g(r,c.rs),compte:g(r,c.compte),nature:g(r,c.nature),telephone:g(r,c.tel),email:g(r,c.mail),adresse:g(r,c.adr),jours:g(r,c.jours),notes:g(r,c.notes)})).filter(x=>x.nom);
   const exist=x=>S.fournisseurs.find(f=>cleSup(f.nom)===cleSup(x.nom)||(x.raisonSociale&&cleSup(f.nom)===cleSup(x.raisonSociale)));
@@ -892,7 +893,7 @@ function assistant(){
     });
     r.querySelectorAll("[data-c]").forEach(c => c.onclick = () => { AS.lignes[+c.dataset.i].produitId = c.dataset.c; apercu(); });
     r.querySelector("#as-ok").onclick = async () => {
-      if (S.readOnly || !S.db) { toast("Lecture seule : impossible d'enregistrer."); return; }
+      if (S.readOnly || !S.db) { toast("Lecture seule : impossible d'enregistrer"); return; }
       const manque = AS.lignes.findIndex(l => !prod(l.produitId) || !(l.q > 0));
       if (manque >= 0) { toast(!prod(AS.lignes[manque].produitId) ? "Choisissez le produit de chaque ligne." : "Indiquez une quantité supérieure à zéro."); return; }
       const ok = r.querySelector("#as-ok"); ok.disabled = true;
@@ -928,7 +929,7 @@ function assistant(){
       rec.onerror = ev => { toast(ev.error === "not-allowed" ? "Autorisez le micro pour dicter." : "Dictée interrompue."); };
       rec.onend = () => { mic.classList.remove("rec"); q.placeholder = "Ex. : France Boissons a livré 3 cartons de Mistro rouge"; };
       rec.start();
-    } catch (e) { toast("La dictée n'est pas disponible sur cet appareil."); }
+    } catch (e) { toast("La dictée n'est pas disponible sur cet appareil"); }
   };
   exemples(); setTimeout(() => q.focus(), 60);
 }
@@ -989,7 +990,7 @@ function csvToProduits(rows){
 /* ---------- Import des prix d'achat (fichier préparé à partir des factures fournisseurs) ---------- */
 async function importAchats(data){
   const P=(data.produits||[]).filter(x=>x&&x.nom&&+x.prix>0);
-  if(!P.length){ toast("Aucun produit dans ce fichier."); return; }
+  if(!P.length){ toast("Aucun produit dans ce fichier"); return; }
   // un seul produit par nom : on garde l'achat le plus récent, on note les autres fournisseurs
   const parNom=new Map();
   for(const x of P){ const k=nrm(x.nom); const g=parNom.get(k); if(!g) parNom.set(k,{...x,autres:[]}); else if((x.date||"")>(g.date||"")) parNom.set(k,{...x,autres:[...g.autres,g.fournisseur]}); else g.autres.push(x.fournisseur); }
@@ -1037,13 +1038,13 @@ async function importAchats(data){
 }
 async function importCsv(file){
   if(/\.json$/i.test(file.name)||file.type==="application/json"){
-    let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("Fichier JSON illisible."); return; }
+    let data; try{ data=JSON.parse(await file.text()); }catch(e){ toast("Fichier JSON illisible"); return; }
     if(data&&data.format==="achats-liban-sur-seine") return importAchats(data);
-    toast("Ce fichier n'est pas un fichier de prix d'achat Liban sur Seine."); return;
+    toast("Ce fichier n'est pas un fichier de prix d'achat Liban sur Seine"); return;
   }
   let items;
-  try { items = csvToProduits(parseCsv(await file.text())); } catch(e){ toast("Fichier illisible : il faut au moins les colonnes Produit et Quantité."); return; }
-  if (!items.length){ toast("Aucun produit trouvé dans ce fichier."); return; }
+  try { items = csvToProduits(parseCsv(await file.text())); } catch(e){ toast("Fichier illisible : il faut au moins les colonnes Produit et Quantité"); return; }
+  if (!items.length){ toast("Aucun produit trouvé dans ce fichier"); return; }
   const exist = n => S.produits.find(p=>norm(p.nom)===norm(n));
   const nouveaux = items.filter(x=>!exist(x.nom)), maj = items.filter(x=>exist(x.nom));
   const fourn = [...new Set(items.map(x=>x.fournisseur).filter(Boolean))].filter(f=>!S.fournisseurs.some(s=>norm(s.nom)===norm(f)));
@@ -1074,7 +1075,7 @@ function exemplesInutiles(){
   return S.produits.filter(p=>noms.has(nrm(p.nom))&&!(+p.stock>0)&&!p.inventaireLe&&!bouges.has(p.id));
 }
 function nettoyer(){
-  const L=exemplesInutiles(); if(!L.length){ toast("Rien à nettoyer."); return; }
+  const L=exemplesInutiles(); if(!L.length){ toast("Rien à nettoyer"); return; }
   const form=modal(`<div><div class="eyebrow">Nettoyage</div><h2>${L.length} produits d'exemple jamais comptés</h2></div>
     <p class="sub" style="margin:0">Ces produits viennent du catalogue type : stock à 0, jamais comptés, aucun mouvement. Décochez ceux que vous suivez vraiment. Les autres seront supprimés.</p>
     <div style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:4px 14px">${L.map(p=>`<label class="line" style="cursor:pointer"><span><input type="checkbox" name="del" value="${esc(p.id)}" checked style="width:auto;min-height:0;margin-right:8px">${esc(p.nom)}</span><span class="sub">${esc(p.categorie||"")}</span></label>`).join("")}</div>
@@ -1128,7 +1129,7 @@ async function exportPdf(btn){
   finally { if (btn) { btn.disabled = false; btn.textContent = btn.dataset.t; } }
 }
 async function sauvegarde(btn){
-  if(!S.db||!S.db.getAll){ toast("Sauvegarde impossible : connexion aux données indisponible."); return; }
+  if(!S.db||!S.db.getAll){ toast("Sauvegarde impossible : connexion aux données indisponible"); return; }
   if(btn){ btn.disabled=true; btn.dataset.t0=btn.textContent; btn.textContent="Préparation…"; }
   try{
     const cols=["produits","mouvements","fournisseurs","devis","factures","clients","catalogue","config"], out={format:"historique-liban-sur-seine",version:1,sauvegarde:true,date:new Date().toISOString()};
@@ -1192,7 +1193,7 @@ const ICO = {
 function sheetMore(){
   const n = toCmd().length;
   const t = (v,ico,l,extra="") => `<button class="tile" data-v="${v}">${SVG(ICO[ico])}<span>${l}</span>${extra}</button>`;
-  layer.innerHTML = `<div class="overlay"><div class="modal"><div class="row"><div><div class="eyebrow">Liban sur Seine</div><h2>Toutes les rubriques</h2></div></div>
+  layer.innerHTML = `<div class="overlay"><div class="modal"><div class="row"><div><h2>Toutes les rubriques</h2></div></div>
     <div class="tiles">${t("mouvements","mv","Mouvements")}${t("inventaire","inv","Inventaire")}${t("commandes","cmd","À commander", n?`<span class="count">${n}</span>`:"")}
     ${t("propositions","carte","Propositions")}${t("fournisseurs","sup","Fournisseurs")}${t("historique","hist","Historique")}${t("carte","carte","Carte")}</div>
     <div class="tiles"><button class="tile" id="m-scan">${SVG(ICO.scan)}<span>Facture fournisseur</span></button><button class="tile" id="m-bak">${SVG(ICO.inst)}<span>Sauvegarde</span></button>${S.produits.length?`<button class="tile" id="m-pdf">${SVG(ICO.pdf)}<span>Rapport PDF</span></button><button class="tile" id="m-csv">${SVG(ICO.csv)}<span>Export CSV</span></button>`:""}
@@ -1204,7 +1205,7 @@ function sheetMore(){
 }
 function sheetNew(){
   const act = (id,ico,l,s,attr="") => `<button class="action" id="${id}" ${attr}><i>${SVG(ICO[ico])}</i><span>${l}<small>${s}</small></span></button>`;
-  layer.innerHTML = `<div class="overlay"><div class="modal"><div><div class="eyebrow">Nouveau</div><h2>Que voulez-vous faire ?</h2></div>
+  layer.innerHTML = `<div class="overlay"><div class="modal"><h2>Que voulez-vous faire ?</h2>
     ${act("n-ai","ai","Assistant rapide","Écrivez ou dictez : « 3 cartons Mistro rouge livrés »")}
     ${act("n-sc","scan","Facture fournisseur","Photo ou PDF : stock et prix mis à jour")}
     ${act("n-mv","mv","Entrée ou sortie de stock","Livraison reçue, utilisation en cuisine, perte")}
